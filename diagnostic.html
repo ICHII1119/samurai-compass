@@ -2417,11 +2417,19 @@ async function renderAdminDashboard() {
 
       if (dojo?.spiritPlan) {
         const ph = dojo.currentPhase ?? 0;
-        spiritKey = dojo.spiritPlan[ph] || '';
+        const track = dojo.track || 'spirit';
         const day = Math.max(0, (dojo.currentDay ?? 1) - 1);
-        if (dojo.phaseStatus === 'completed')          { stage = '道場中';    dayLabel = 'Spirit完了'; }
-        else if (dojo.phaseStatus === 'waiting_review') { stage = '振り返り待ち'; dayLabel = `P${ph+1} 完了`; }
-        else                                            { stage = '道場中';      dayLabel = `P${ph+1} D${day}/21`; }
+        if (track === 'skill') {
+          spiritKey = '';
+          if (dojo.phaseStatus === 'completed')           { stage = '道場中'; dayLabel = 'Skill完了'; }
+          else if (dojo.phaseStatus === 'waiting_review') { stage = '振り返り待ち'; dayLabel = `S${ph+1} 完了`; }
+          else                                            { stage = '道場中'; dayLabel = `S${ph+1} D${day}/21`; }
+        } else {
+          spiritKey = dojo.spiritPlan[ph] || '';
+          if (dojo.phaseStatus === 'completed')           { stage = '道場中'; dayLabel = 'Spirit完了'; }
+          else if (dojo.phaseStatus === 'waiting_review') { stage = '振り返り待ち'; dayLabel = `P${ph+1} 完了`; }
+          else                                            { stage = '道場中'; dayLabel = `P${ph+1} D${day}/21`; }
+        }
         const ets = (dojo.entries||[]).map(e => e.timestamp ? new Date(e.timestamp).getTime() : 0).filter(Boolean);
         if (ets.length) { const l=new Date(Math.max(...ets)); lastDate=`${l.getMonth()+1}/${l.getDate()}`; }
       } else if (lite) {
@@ -2453,7 +2461,7 @@ async function renderAdminDashboard() {
         actionCell = `<td style="padding:.45rem .4rem;text-align:right"><button id="start-dojo-tbl-${uid}" onclick="adminStartDojo('${uid}',document.getElementById('start-dojo-tbl-${uid}'))" style="font-size:.63rem;padding:.2rem .5rem;border-radius:5px;background:rgba(201,168,76,.15);border:1px solid rgba(201,168,76,.5);color:var(--gold);cursor:pointer;font-weight:600;white-space:nowrap">⛩ 道場開始</button></td>`;
       } else if (stage === '振り返り待ち') {
         actionCell = `<td style="padding:.45rem .4rem;text-align:right"><button id="adv-tbl-${uid}" onclick="adminAdvanceDojoPhase('${uid}',document.getElementById('adv-tbl-${uid}'))" style="font-size:.63rem;padding:.2rem .5rem;border-radius:5px;background:rgba(201,168,76,.15);border:1px solid rgba(201,168,76,.5);color:var(--gold);cursor:pointer;font-weight:600;white-space:nowrap">⚔️ 次Spiritへ</button></td>`;
-      } else if (dayLabel === 'Spirit完了') {
+      } else if (dayLabel === 'Spirit完了' && (dojo?.track || 'spirit') === 'spirit') {
         actionCell = `<td style="padding:.45rem .4rem;text-align:right"><button id="skill-start-tbl-${uid}" onclick="adminStartSkillTrack('${uid}',this)" style="font-size:.63rem;padding:.2rem .5rem;border-radius:5px;background:rgba(201,168,76,.15);border:1px solid rgba(201,168,76,.5);color:var(--gold);cursor:pointer;font-weight:600;white-space:nowrap">🗡 Skill開始</button></td>`;
       }
       return `<tr style="border-top:1px solid rgba(255,255,255,.04)">
@@ -3255,6 +3263,9 @@ function buildLearnerCard(learner) {
   const phaseStatus  = dojoData?.phaseStatus;
   const currentPhase = dojoData?.currentPhase ?? 0;
   const currentDay   = dojoData?.currentDay   ?? 0;
+  const dojoTrackL   = dojoData?.track || 'spirit';
+  const skillPlanL   = dojoData?.skillPlan || [];
+  const SKILL_JP_L   = { Attunement:'嗜む', Cultivation:'資質器量', Psychosomatic:'心身一如', Objectivity:'虚の心', Adaptability:'有構無構', Optimization:'二刀一', Discernment:'打つと当たる', Perspective:'観見', Rhythm:'陰陽の足', Timing:'拍子' };
 
   let stage, stageCfg, stageInfo;
 
@@ -3263,6 +3274,21 @@ function buildLearnerCard(learner) {
       stage = 'dojo_ready';
       stageCfg = { label: '道場準備中', color: '#7eb8d4', bg: 'rgba(126,184,212,.1)', border: 'rgba(126,184,212,.4)' };
       stageInfo = '詳細診断へ進む前の準備中';
+    } else if (dojoTrackL === 'skill') {
+      const sk = skillPlanL[currentPhase] || '';
+      if (phaseStatus === 'completed') {
+        stage = 'skill_completed';
+        stageCfg = { label: '道場中', color: '#6dc46d', bg: 'rgba(100,200,100,.1)', border: 'rgba(100,200,100,.4)' };
+        stageInfo = '10 Skills完了';
+      } else if (phaseStatus === 'waiting_review') {
+        stage = 'waiting_review';
+        stageCfg = { label: '振り返り待ち', color: '#e0a84c', bg: 'rgba(224,168,76,.1)', border: 'rgba(224,168,76,.4)' };
+        stageInfo = `Skill ${currentPhase + 1}/10 · ${SKILL_JP_L[sk] || sk} — 21日完了`;
+      } else {
+        stage = 'dojo_active';
+        stageCfg = { label: '道場中', color: '#c9a84c', bg: 'rgba(201,168,76,.1)', border: 'rgba(201,168,76,.4)' };
+        stageInfo = `Skill ${currentPhase + 1}/10 · ${SKILL_JP_L[sk] || sk} · Day ${Math.max(0, currentDay - 1)}/21`;
+      }
     } else if (phaseStatus === 'completed') {
       stage = 'dojo_completed';
       stageCfg = { label: '道場中', color: '#c9a84c', bg: 'rgba(201,168,76,.1)', border: 'rgba(201,168,76,.4)' };
