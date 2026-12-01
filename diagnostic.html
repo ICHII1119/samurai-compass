@@ -2419,7 +2419,7 @@ async function renderAdminDashboard() {
         const ph = dojo.currentPhase ?? 0;
         spiritKey = dojo.spiritPlan[ph] || '';
         const day = Math.max(0, (dojo.currentDay ?? 1) - 1);
-        if (dojo.phaseStatus === 'completed')          { stage = '道場完了';    dayLabel = '全完了'; }
+        if (dojo.phaseStatus === 'completed')          { stage = '道場中';    dayLabel = 'Spirit完了'; }
         else if (dojo.phaseStatus === 'waiting_review') { stage = '振り返り待ち'; dayLabel = `P${ph+1} 完了`; }
         else                                            { stage = '道場中';      dayLabel = `P${ph+1} D${day}/21`; }
         const ets = (dojo.entries||[]).map(e => e.timestamp ? new Date(e.timestamp).getTime() : 0).filter(Boolean);
@@ -3263,8 +3263,8 @@ function buildLearnerCard(learner) {
       stageInfo = '詳細診断へ進む前の準備中';
     } else if (phaseStatus === 'completed') {
       stage = 'dojo_completed';
-      stageCfg = { label: '道場完了', color: '#7eb8d4', bg: 'rgba(126,184,212,.1)', border: 'rgba(126,184,212,.4)' };
-      stageInfo = '4 Spiritsすべて完了';
+      stageCfg = { label: '道場中', color: '#c9a84c', bg: 'rgba(201,168,76,.1)', border: 'rgba(201,168,76,.4)' };
+      stageInfo = '5 Spirits完了 — Skill稽古へ';
     } else if (phaseStatus === 'waiting_review') {
       stage = 'waiting_review';
       stageCfg = { label: '振り返り待ち', color: '#e0a84c', bg: 'rgba(224,168,76,.1)', border: 'rgba(224,168,76,.4)' };
