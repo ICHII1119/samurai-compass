@@ -2453,6 +2453,8 @@ async function renderAdminDashboard() {
         actionCell = `<td style="padding:.45rem .4rem;text-align:right"><button id="start-dojo-tbl-${uid}" onclick="adminStartDojo('${uid}',document.getElementById('start-dojo-tbl-${uid}'))" style="font-size:.63rem;padding:.2rem .5rem;border-radius:5px;background:rgba(201,168,76,.15);border:1px solid rgba(201,168,76,.5);color:var(--gold);cursor:pointer;font-weight:600;white-space:nowrap">⛩ 道場開始</button></td>`;
       } else if (stage === '振り返り待ち') {
         actionCell = `<td style="padding:.45rem .4rem;text-align:right"><button id="adv-tbl-${uid}" onclick="adminAdvanceDojoPhase('${uid}',document.getElementById('adv-tbl-${uid}'))" style="font-size:.63rem;padding:.2rem .5rem;border-radius:5px;background:rgba(201,168,76,.15);border:1px solid rgba(201,168,76,.5);color:var(--gold);cursor:pointer;font-weight:600;white-space:nowrap">⚔️ 次Spiritへ</button></td>`;
+      } else if (dayLabel === 'Spirit完了') {
+        actionCell = `<td style="padding:.45rem .4rem;text-align:right"><button id="skill-start-tbl-${uid}" onclick="adminStartSkillTrack('${uid}',this)" style="font-size:.63rem;padding:.2rem .5rem;border-radius:5px;background:rgba(201,168,76,.15);border:1px solid rgba(201,168,76,.5);color:var(--gold);cursor:pointer;font-weight:600;white-space:nowrap">🗡 Skill開始</button></td>`;
       }
       return `<tr style="border-top:1px solid rgba(255,255,255,.04)">
         <td style="padding:.45rem .5rem;font-size:.82rem;color:var(--cream);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(name)}</td>
