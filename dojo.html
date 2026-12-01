@@ -1849,7 +1849,24 @@ function renderSkillList() {
   const isWaiting = dojoData.phaseStatus === 'waiting_review';
   const isAllDone = dojoData.phaseStatus === 'skill_completed';
   const count = stampedDays.size;
-  const items = skillPlan.map((sk, i) => {
+
+  // 完了済みSpiritを全て緑で表示
+  const spiritItems = (spiritPlan || []).map(sk => {
+    const info = SPIRIT_INFO[sk] || { name: sk };
+    return `
+      <div style="display:flex;align-items:center;gap:.7rem;padding:.4rem 0;border-bottom:1px solid var(--line)">
+        <span style="color:#4a9e5c;font-size:1rem;width:1.2rem;text-align:center;flex-shrink:0">✓</span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:.8rem;color:#4a9e5c">${info.name}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  // 区切り
+  const divider = `<div style="font-size:.68rem;color:var(--muted);letter-spacing:.08em;padding:.5rem 0 .3rem;border-bottom:1px solid var(--line);margin-bottom:.1rem">── Skill 稽古 ──</div>`;
+
+  // 10のSkillを表示
+  const skillItems = skillPlan.map((sk, i) => {
     const done   = i < currentPhase || isAllDone;
     const active = i === currentPhase && !isAllDone;
     const info   = SKILL_INFO[sk] || { name: sk, en: sk };
@@ -1866,7 +1883,8 @@ function renderSkillList() {
         ${active ? `<span style="font-size:.72rem;color:var(--gold2);flex-shrink:0">Day ${count}/21</span>` : ''}
       </div>`;
   }).join('');
-  el.innerHTML = `<div style="padding:.5rem 0">${items}</div>
+
+  el.innerHTML = `<div style="padding:.5rem 0">${spiritItems}${divider}${skillItems}</div>
     <div class="pentagon-status" style="margin-top:.5rem">${isAllDone ? '<span style="color:#4a9e5c">✓ Skill全完了</span>' : isWaiting ? `<span style="color:var(--gold2)">⏳ 振り返り待ち</span>` : `<span style="color:var(--gold2)">⚔️ Skill稽古中</span>`}</div>`;
 }
 
