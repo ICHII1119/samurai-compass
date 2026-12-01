@@ -3339,16 +3339,38 @@ function buildLearnerCard(learner) {
   // Phase progress bar
   let phaseBar = '';
   if (spiritPlan && spiritPlan.length > 0) {
-    const dots = spiritPlan.map((s, i) => {
-      const done = i < currentPhase || phaseStatus === 'completed';
-      const cur  = i === currentPhase && phaseStatus !== 'completed';
-      const col  = done ? '#6dc46d' : cur ? 'var(--gold)' : 'rgba(255,255,255,.15)';
-      return `<div style="display:flex;flex-direction:column;align-items:center;gap:.1rem">
-        <div style="width:24px;height:4px;border-radius:100px;background:${col}"></div>
-        <div style="font-size:.5rem;color:${done || cur ? col : 'var(--muted)'};">${(SPIRIT_JP_L[s] || s).slice(0, 2)}</div>
-      </div>`;
-    }).join('');
-    phaseBar = `<div style="display:flex;gap:.15rem;align-items:flex-end;margin-top:.25rem">${dots}</div>`;
+    if (dojoTrackL === 'skill') {
+      // Spirit全完了（緑）+ Skill進捗
+      const spiritDots = spiritPlan.map(s => {
+        return `<div style="display:flex;flex-direction:column;align-items:center;gap:.1rem">
+          <div style="width:20px;height:4px;border-radius:100px;background:#6dc46d"></div>
+          <div style="font-size:.5rem;color:#6dc46d">${(SPIRIT_JP_L[s] || s).slice(0, 2)}</div>
+        </div>`;
+      }).join('');
+      const sep = `<div style="width:1px;height:16px;background:rgba(201,168,76,.3);margin:0 .1rem;align-self:flex-start;margin-top:2px"></div>`;
+      const skillDots = skillPlanL.map((sk, i) => {
+        const done = i < currentPhase || phaseStatus === 'skill_completed';
+        const cur  = i === currentPhase && phaseStatus !== 'skill_completed';
+        const col  = done ? '#6dc46d' : cur ? 'var(--gold)' : 'rgba(100,100,100,.2)';
+        const label = (SKILL_JP_L[sk] || sk).slice(0, 2);
+        return `<div style="display:flex;flex-direction:column;align-items:center;gap:.1rem">
+          <div style="width:20px;height:4px;border-radius:100px;background:${col}"></div>
+          <div style="font-size:.5rem;color:${done || cur ? col : 'var(--muted)'}">${label}</div>
+        </div>`;
+      }).join('');
+      phaseBar = `<div style="display:flex;gap:.12rem;align-items:flex-end;margin-top:.25rem;flex-wrap:wrap">${spiritDots}${sep}${skillDots}</div>`;
+    } else {
+      const dots = spiritPlan.map((s, i) => {
+        const done = i < currentPhase || phaseStatus === 'completed';
+        const cur  = i === currentPhase && phaseStatus !== 'completed';
+        const col  = done ? '#6dc46d' : cur ? 'var(--gold)' : 'rgba(255,255,255,.15)';
+        return `<div style="display:flex;flex-direction:column;align-items:center;gap:.1rem">
+          <div style="width:24px;height:4px;border-radius:100px;background:${col}"></div>
+          <div style="font-size:.5rem;color:${done || cur ? col : 'var(--muted)'};">${(SPIRIT_JP_L[s] || s).slice(0, 2)}</div>
+        </div>`;
+      }).join('');
+      phaseBar = `<div style="display:flex;gap:.15rem;align-items:flex-end;margin-top:.25rem">${dots}</div>`;
+    }
   }
 
   // Action buttons
