@@ -1714,7 +1714,12 @@ async function init() {
     currentSpirit = activePlan[currentPhase] || null;
 
     const allEntries = dojoData.entries || [];
-    phaseEntries = allEntries.filter(e => e.phase === currentPhase);
+    // trackも一致するものだけを対象（Spirit→Skill切り替え時のphase番号重複を防ぐ）
+    phaseEntries = allEntries.filter(e => {
+      if (e.phase !== currentPhase) return false;
+      if (dojoTrack === 'skill') return e.track === 'skill';
+      return !e.track || e.track === 'spirit'; // 旧entryにはtrack未設定のものがある
+    });
     phaseEntries.forEach(e => stampedDays.add(e.day));
 
     computeStartDate();
@@ -2540,6 +2545,7 @@ async function submitPractice(day) {
     day,
     phase: currentPhase,
     spirit: currentSpirit,
+    track: dojoTrack,
     text,
     timestamp: new Date().toISOString()
   };
