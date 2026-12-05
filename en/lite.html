@@ -211,6 +211,9 @@ body {
 }
 .email-input:focus { border-color:var(--gold) }
 .email-note { font-size:.72rem; color:var(--muted); margin-bottom:1rem; line-height:1.6 }
+.region-label { display:block; font-size:.72rem; color:var(--muted); margin:0 0 .4rem; text-align:left }
+.region-select { width:100%; background:var(--bg3); border:1px solid rgba(201,168,76,.2); border-radius:8px; color:var(--cream,#e8dfc8); padding:.7rem .8rem; font-size:.85rem; margin-bottom:1rem; font-family:inherit }
+.region-select:focus { outline:none; border-color:var(--gold) }
 
 .push-btn {
   width:100%; border:1.5px solid var(--border); border-radius:100px;
@@ -341,7 +344,9 @@ body {
     <div class="cta-label" id="cta-label"></div>
     <input  id="email-input" type="email" class="email-input" autocomplete="email">
     <div class="email-note" id="email-note"></div>
-    <button id="push-btn"    class="push-btn" onclick="requestPush()"></button>
+    <label class="region-label" id="region-label" for="region-select"></label>
+    <select id="region-select" class="region-select"></select>
+    <button id="push-btn"   class="push-btn" style="display:none" onclick="requestPush()"></button>
     <button id="register-btn" class="cta-btn" onclick="register()" disabled></button>
     <div id="register-result" class="register-result"></div>
     <button class="retry-btn" onclick="resetAll()" id="retry-btn"></button>
@@ -414,6 +419,55 @@ function initText() {
   document.getElementById('register-btn').textContent       = L.registerBtn;
   document.getElementById('retry-btn').textContent          = L.retryBtn;
   document.getElementById('program-dojo-label').textContent = L.dojoLabel;
+  initRegion(L);
+}
+
+/* ════════════════════════
+   REGION → UTAGE SCENARIO
+   Daily emails are sent by UTAGE (Japan time). Each Spirit has 4 scenarios,
+   one per region, scheduled so the note lands around 8 AM local time.
+   IDs: docs/english-app/20261205_1830_英語版_UTAGEシナリオID対応表.json
+════════════════════════ */
+const UTAGE_SCENARIOS = {
+  hei:   { eu:'bubXsi4mI3mu', sa:'idL59h8AVJpe', nae:'g2ibHSgCQKAn', naw:'qoNfJbrynFOB' },
+  jiko:  { eu:'3KOiLIF4yc0S', sa:'IlsHWE0AJSO2', nae:'II9Dct5b00vd', naw:'HcWPufJIBAVj' },
+  flex:  { eu:'LhqzaHy1JoaT', sa:'Nh1PWl4je4yy', nae:'vd3VIjWFxp6H', naw:'WHmjw3VwBaZ2' },
+  strat: { eu:'CHWk6lyDZgfd', sa:'EPCMghqv4fC7', nae:'hui6MmmDR4Ng', naw:'inoMT7kgX8fJ' },
+  sei:   { eu:'UIrBpsDhGmiP', sa:'ABmotr5Te117', nae:'gVXAD9bTKlvp', naw:'37sLkN3FzBkV' }
+};
+
+/* Browser time zone (IANA name) → one of the four regions. Anything else → Europe. */
+function detectRegion(tz) {
+  tz = tz || '';
+  if (/^America\/(Argentina\/|Sao_Paulo|Bahia|Fortaleza|Recife|Belem|Manaus|Cuiaba|Campo_Grande|Bogota|Lima|Santiago|Caracas|La_Paz|Montevideo|Asuncion|Guayaquil|Cayenne|Paramaribo|Guyana)/.test(tz) || tz === 'Atlantic/Stanley') return 'sa';
+  if (/^(America|US|Canada|Pacific\/Honolulu)/.test(tz)) {
+    // January offset in minutes (negative = behind UTC). Pacific/Mountain → West.
+    const off = -new Date(new Date().getFullYear(), 0, 1).getTimezoneOffset();
+    return off <= -420 ? 'naw' : 'nae';
+  }
+  return 'eu';
+}
+
+function initRegion(L) {
+  const sel = document.getElementById('region-select');
+  document.getElementById('region-label').textContent = L.regionLabel;
+  sel.innerHTML = '';
+  Object.entries(L.regionOptions).forEach(([k, label]) => {
+    const o = document.createElement('option'); o.value = k; o.textContent = label; sel.appendChild(o);
+  });
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e) {}
+  sel.value = detectRegion(tz);
+}
+
+/* Subscribe the email to the matching UTAGE scenario (fire-and-forget, cross-origin form post). */
+async function subscribeUtage(email, spirit, region) {
+  const id = (UTAGE_SCENARIOS[spirit] || UTAGE_SCENARIOS.hei)[region] || UTAGE_SCENARIOS.hei.eu;
+  await fetch('https://utage-system.com/r/' + id + '/store', {
+    method: 'POST', mode: 'no-cors',
+    body: new URLSearchParams({ mail: email })
+  });
+  return id;
 }
 
 /* ════════════════════════
@@ -587,10 +641,20 @@ async function register() {
     const uid      = getUserId();
     const nickname = (document.getElementById('nickname-input')?.value || '').trim();
     const spirit   = window._topSpirit || 'hei';
+    const region   = document.getElementById('region-select').value;
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e) {}
 
-    await db.collection('participants').doc(uid).set({
+    // Daily emails: subscribe to the UTAGE scenario for this Spirit and region.
+    // A failure here must not block registration in the app.
+    let utageScenario = null;
+    try { utageScenario = await subscribeUtage(email, spirit, region); }
+    catch(e) { console.warn('UTAGE subscribe failed:', e); }
+
+    await db.collection('en_profiles').doc(uid).set({ // participants is closed to browsers by Firestore rules
       userId: uid, email, nickname,
       spirit, lang: 'en',
+      region, timezone: tz, utageScenario,
       fcmToken: fcmToken || null,
       pushEnabled: pushState === 'granted',
       startDate: firebase.firestore.FieldValue.serverTimestamp(),
