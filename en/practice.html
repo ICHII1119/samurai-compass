@@ -83,6 +83,8 @@ body {
 .stamp-seal { font-family:var(--font-b); font-size:1.1rem; font-weight:700; color:var(--gold); line-height:1 }
 
 .reflection-section { max-width:480px; margin:0 auto; padding:0 1.2rem 1.5rem }
+.tip-image-wrap { max-width: 540px; margin: 0 auto 1rem; border-radius: 12px; overflow: hidden; border: 1px solid rgba(201,168,76,.25); }
+.tip-image { display: block; width: 100%; height: auto; }
 .reflection-card {
   background:var(--bg2); border:1px solid var(--border); border-radius:var(--r);
   padding:1.4rem; position:relative; overflow:hidden;
@@ -226,7 +228,31 @@ const RANKS = [
 /* URL param: ?uid= (English version uses 'uid', not 'lid') */
 const params  = new URLSearchParams(location.search);
 const userId  = params.get('uid') || localStorage.getItem('siyen_uid');
-const todayDay = parseInt(params.get('day')) || null;
+/* Which day is it? Prefer ?day=N. Without it (e.g. the button in the daily email),
+   count whole days since registration in Japan time — the same clock UTAGE uses
+   for "N days after registration". Registration date is saved by lite.html. */
+function jstDate(d) { return new Date((d || Date.now()) + 9 * 3600 * 1000).toISOString().slice(0, 10); }
+function dayFromRegistration() {
+  const start = localStorage.getItem('siyen_start_jst');
+  if (!start) return null;
+  const n = Math.round((Date.parse(jstDate()) - Date.parse(start)) / 86400000);
+  if (n < 1) return 1;          // registration day itself: Day 1 is available right away
+  return n <= 21 ? n : null;
+}
+const todayDay = parseInt(params.get('day')) || dayFromRegistration();
+
+/* Tip card images (Canva, 1080x1080) live in tips-en/. Equanimity ('hei') is not ready yet:
+   the image simply stays hidden until the file exists. */
+const TIP_IMAGE_NAME = { hei:'Equanimity', jiko:'SelfMastery', flex:'Versatility', strat:'Strategic', sei:'Integrity' };
+function tipImageBlock(day) {
+  const name = TIP_IMAGE_NAME[liteSpirit];
+  if (!name || !day) return '';
+  const file = `tips-en/${name}_${String(day).padStart(2, '0')}.jpg`;
+  return `<div class="tip-image-wrap fade-up">
+      <img class="tip-image" src="${file}" alt="Day ${day} practice card" loading="lazy"
+           onerror="this.parentNode.style.display='none'">
+    </div>`;
+}
 
 let practiceData = null;
 let stampedDays  = new Set();
@@ -378,7 +404,7 @@ function renderReflection(day) {
       }
     }
 
-    area.innerHTML = `
+    area.innerHTML = tipImageBlock(day) + `
       <div class="reflection-card fade-up">
         <div class="reflection-day-label">DAY ${day} · ${P.dayComplete(day)}</div>
         <div class="conv-thread">
@@ -389,7 +415,7 @@ function renderReflection(day) {
     return;
   }
 
-  area.innerHTML = `
+  area.innerHTML = tipImageBlock(day) + `
     <div class="reflection-card fade-up">
       <div class="reflection-day-label">DAY ${day} · ${P.reflectionLabel}</div>
       <div class="reflection-title">${P.reflectionLabel}</div>

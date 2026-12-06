@@ -662,6 +662,7 @@ async function register() {
       rank: 'apprentice'
     }, { merge: true });
 
+    try { localStorage.setItem('siyen_start_jst', new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10)); } catch(e) {}
     result.textContent = S.lite.registerSuccess;
     btn.textContent = '✓ Welcome';
 
