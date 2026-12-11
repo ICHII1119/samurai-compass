@@ -3441,6 +3441,14 @@ function buildLearnerCard(learner) {
 
   // 振り返りの予約（cal.com からの通知で記録された calBookings から、今有効な予約を出す）
   const reviewBooking = latestReviewBooking(stage === 'waiting_review' ? dojoData?.calBookings : (stage === 'lite_completed' || stage === 'dojo_ready') ? practiceData?.calBookings : null);
+  if (actionBtns && !reviewBooking && stage === 'waiting_review') {
+    actionBtns = actionBtns.replace(/<\/div>\s*$/, `
+        <a href="review.html?lid=${encodeURIComponent(userId)}" target="_blank" rel="noopener"
+          style="font-size:.73rem;padding:.3rem .9rem;border-radius:6px;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.45);color:var(--gold);text-decoration:none;font-weight:600">
+          📝 振り返りまとめ
+        </a>
+      </div>`);
+  }
   if (actionBtns && reviewBooking) {
     const bookingHtml = `
       <div style="padding:.45rem 1rem;border-bottom:1px solid rgba(201,168,76,.06);display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;font-size:.76rem;color:#6dc46d">

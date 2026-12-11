@@ -220,7 +220,22 @@ function renderOne(r) {
   try {
     const uid = params.get('uid'), lid = params.get('lid');
     if (uid) renderOne(await api('GET', { uid }));
-    else if (lid) renderOne(await api('GET', { lid }));
+    else if (lid) {
+      try { renderOne(await api('GET', { lid })); }
+      catch (e) {
+        if (!/まとめがまだありません/.test(e.message)) throw e;
+        // 予約通知が届いていない人（変更前の予約など）は、ここから手で作れる
+        document.getElementById('app').innerHTML = `
+          <div class="card"><p>この人の振り返りまとめはまだありません。</p>
+          <p class="muted" style="margin:.4rem 0 .8rem">予約の通知が届く前に予約した人などは、ここから作れます。</p>
+          <button id="create">まとめを作る</button></div>`;
+        document.getElementById('create').onclick = async ev => {
+          ev.target.disabled = true; ev.target.textContent = '作っています…';
+          try { renderOne(await api('POST', null, { action: 'create', lid })); }
+          catch (err) { alert(err.message); ev.target.disabled = false; ev.target.textContent = 'まとめを作る'; }
+        };
+      }
+    }
     else renderList((await api('GET')).items || []);
   } catch (e) {
     document.getElementById('app').innerHTML = `<p class="err">${esc(e.message)}</p><p style="margin-top:.6rem"><a class="btn ghost" href="review.html">一覧へ</a></p>`;
