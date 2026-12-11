@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>振り返りまとめ（管理者用） — SAMURAI in You</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Zen+Antique+Soft&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:    #faf8f4;
+  --bg2:   #f3f0e8;
+  --bg3:   #e8e4d8;
+  --cream: #1c1610;
+  --cream2:#3a3020;
+  --gold:  #9a7520;
+  --gold2: #c9a84c;
+  --red:   #7a1a1a;
+  --green: #3f7a3a;
+  --muted: #7a7060;
+  --border:#d8d0c0;
+  --font-brush: 'Cormorant Garamond', 'Zen Antique Soft', serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { background: var(--bg); color: var(--cream); font-family: 'Inter', sans-serif; font-size: 14px; line-height: 1.7; }
+.page { max-width: 860px; margin: 0 auto; padding: 2rem 1.2rem 4rem; }
+h1 { font-family: var(--font-brush); font-size: 1.6rem; color: var(--gold); margin-bottom: .2rem; }
+.sub { color: var(--muted); font-size: .82rem; margin-bottom: 1.4rem; }
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+.card h2 { font-size: .95rem; color: var(--gold); margin-bottom: .6rem; letter-spacing: .04em; }
+.grid { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; font-size: .88rem; }
+.grid dt { color: var(--muted); }
+.days { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .5rem; }
+.day { width: 1.9rem; height: 1.9rem; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: .72rem; border: 1px solid var(--border); color: var(--muted); background: var(--bg); }
+.day.on { background: var(--gold2); color: #fff; border-color: var(--gold2); font-weight: 600; }
+.entry { padding: .55rem 0; border-bottom: 1px dashed var(--border); white-space: pre-wrap; }
+.entry:last-child { border-bottom: none; }
+.entry b { color: var(--gold); margin-right: .5rem; font-size: .8rem; }
+.quote { border-left: 3px solid var(--gold2); padding: .2rem .7rem; margin: .4rem 0; color: var(--cream2); }
+.note { color: var(--muted); font-size: .84rem; margin: 0 0 .6rem .8rem; }
+ol { padding-left: 1.4rem; }
+.muted { color: var(--muted); font-size: .85rem; }
+.err { color: var(--red); }
+.bar { display: flex; gap: .6rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+button, .btn { padding: .45rem 1rem; border-radius: 6px; font-size: .82rem; font-weight: 600; cursor: pointer; border: 1px solid var(--gold); background: var(--gold); color: #fff; text-decoration: none; display: inline-block; }
+button.ghost, .btn.ghost { background: transparent; color: var(--gold); }
+button:disabled { opacity: .5; cursor: default; }
+textarea { width: 100%; min-height: 9rem; border: 1px solid var(--border); border-radius: 6px; padding: .6rem .8rem; font-family: inherit; font-size: .88rem; background: #fff; color: var(--cream); line-height: 1.7; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th, td { text-align: left; padding: .45rem .4rem; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 500; }
+td a { color: var(--gold); }
+.badge { display: inline-block; font-size: .72rem; padding: .05rem .5rem; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+.badge.cancel { color: var(--red); border-color: var(--red); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>振り返りまとめ</h1>
+  <div class="sub">管理者用：21日間の記録と、振り返りで使うまとめ</div>
+  <div id="app"><p class="muted">読み込み中…</p></div>
+</div>
+
+<script>
+const API = 'https://us-central1-samurai-compass.cloudfunctions.net/reviewSummary';
+const params = new URLSearchParams(location.search);
+let PIN = ''; // ページを開くたびに入力（保存しない）
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+function fmt(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  return d.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function safeUrl(u) { return /^https:\/\//.test(u || '') ? u : ''; }
+
+async function api(method, query, body) {
+  if (!PIN) {
+    PIN = prompt('管理者PINを入力してください') || '';
+    if (!PIN) throw new Error('管理者PINが入力されていません');
+  }
+  const url = API + (query ? '?' + new URLSearchParams(query) : '');
+  const res = await fetch(url, {
+    method,
+    headers: { 'Authorization': `Bearer ${PIN}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 403) { PIN = ''; throw new Error('管理者PINが正しくありません'); }
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 404) throw new Error('まとめがまだありません（予約が入ると自動で作られます）');
+  if (!res.ok) throw new Error(data.error || `エラー（${res.status}）`);
+  return data;
+}
+
+function typeLabel(r) {
+  return r.bookingType === 'dojo' ? `道場編${r.phase != null ? ` Phase${r.phase + 1}` : ''}` : '入門編';
+}
+function nameLabel(r) {
+  const app = r.appName || r.displayName || '';
+  const booked = r.attendeeName || '';
+  if (app && booked && app !== booked) return `${app}（予約名：${booked}）`;
+  return app || booked || '（名前なし）';
+}
+
+function renderList(items) {
+  const rows = items.map(r => `
+    <tr>
+      <td><a href="?uid=${encodeURIComponent(r.id)}">${esc(nameLabel(r))}</a></td>
+      <td>${esc(typeLabel(r))}${r.themeName ? '・' + esc(r.themeName) : ''}</td>
+      <td>${esc(fmt(r.start))} ${r.status === 'cancelled' ? '<span class="badge cancel">キャンセル</span>' : ''}</td>
+      <td>${r.stats?.recordedDays ?? 0}/21日</td>
+    </tr>`).join('');
+  document.getElementById('app').innerHTML = items.length
+    ? `<div class="card"><table><tr><th>名前</th><th>種別</th><th>振り返り日時</th><th>記録</th></tr>${rows}</table></div>`
+    : '<p class="muted">まだ振り返りの予約はありません。</p>';
+}
+
+function renderOne(r) {
+  const s = r.summary || {};
+  const raw = r.raw || {};
+  const recorded = new Set((raw.entries || []).map(e => e.day));
+  const days = Array.from({ length: 21 }, (_, i) => `<div class="day ${recorded.has(i + 1) ? 'on' : ''}">${i + 1}</div>`).join('');
+  const meeting = safeUrl(r.meetingUrl);
+  const report = r.bookingType === 'dojo'
+    ? `https://dojo.samurai-in-you.com/dojo-report.html?lid=${encodeURIComponent(r.lineUserId)}`
+    : `https://dojo.samurai-in-you.com/report.html?lid=${encodeURIComponent(r.lineUserId)}`;
+  const matched = r.matchedBy === 'email' ? 'メールアドレスで本人を探しました。人違いでないか確かめてください。'
+    : r.matchedBy === 'nickname' ? 'ニックネームで本人を探しました。人違いでないか確かめてください。' : '';
+
+  let ai;
+  if (s.ok) {
+    ai = `
+      <p>${esc(s.summary)}</p>
+      ${(s.changes || []).length ? '<h3 class="muted" style="margin-top:.8rem">変化が見えた言葉</h3>' + s.changes.map(c => `<div class="quote">${esc(c.quote)}</div><div class="note">${esc(c.note)}</div>`).join('') : ''}
+      ${(s.growth || []).length ? '<h3 class="muted" style="margin-top:.8rem">伸びしろ</h3>' + s.growth.map(c => `<div class="quote">${esc(c.quote)}</div><div class="note">${esc(c.note)}</div>`).join('') : ''}
+      ${(s.questions || []).length ? '<h3 class="muted" style="margin-top:.8rem">当日聞いてみたい問い</h3><ol>' + s.questions.map(q => `<li>${esc(q)}</li>`).join('') + '</ol>' : ''}
+      ${s.next21 ? `<h3 class="muted" style="margin-top:.8rem">次の21日間の提案</h3><p>${esc(s.next21)}</p>` : ''}`;
+  } else {
+    ai = `<p class="err">AIまとめは作れませんでした（${esc(s.error || '不明なエラー')}）。「作り直す」で、もう一度試せます。</p>`;
+  }
+
+  document.getElementById('app').innerHTML = `
+    <div class="bar">
+      <a class="btn ghost" href="review.html">← 一覧</a>
+      ${meeting ? `<a class="btn" href="${esc(meeting)}" target="_blank" rel="noopener">参加リンクを開く</a>` : ''}
+      <a class="btn ghost" href="${esc(report)}" target="_blank" rel="noopener">修行レポート</a>
+      <button class="ghost" id="regen">AIまとめを作り直す</button>
+    </div>
+
+    <div class="card">
+      <h2>1. 基本情報</h2>
+      <dl class="grid">
+        <dt>名前</dt><dd>${esc(nameLabel(r))} ${r.status === 'cancelled' ? '<span class="badge cancel">キャンセル</span>' : ''}</dd>
+        <dt>種別</dt><dd>${esc(typeLabel(r))}${r.themeName ? '・' + esc(r.themeName) : ''}</dd>
+        <dt>期間</dt><dd>${esc(fmt(raw.periodStart))} 〜 ${esc(fmt(raw.periodEnd))}</dd>
+        <dt>振り返り</dt><dd>${esc(fmt(r.start))}</dd>
+        <dt>LINE ID</dt><dd class="muted">${esc(r.lineUserId)}</dd>
+      </dl>
+      ${matched ? `<p class="err" style="margin-top:.5rem">${matched}</p>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>2. 続けた記録</h2>
+      <div>${r.stats?.recordedDays ?? 0}/21日 記録（最長 ${r.stats?.maxStreak ?? 0}日連続）</div>
+      <div class="days">${days}</div>
+    </div>
+
+    <div class="card">
+      <h2>3. AIまとめ</h2>
+      ${ai}
+      <p class="muted" style="margin-top:.6rem">作成：${esc(fmt(r.generatedAt))}</p>
+    </div>
+
+    <div class="card">
+      <h2>4. 本人の言葉（今日の気づき）</h2>
+      ${(raw.entries || []).length ? raw.entries.map(e => `<div class="entry"><b>Day ${e.day}</b>${esc(e.text)}</div>`).join('') : '<p class="muted">記録はありません。</p>'}
+    </div>
+
+    <div class="card">
+      <h2>5. 武蔵への追加報告</h2>
+      ${(raw.followUps || []).length ? raw.followUps.map(e => `<div class="entry"><b>Day ${e.day}</b>${esc(e.text)}</div>`).join('') : '<p class="muted">ありません。</p>'}
+    </div>
+
+    <div class="card">
+      <h2>6. LINEで送ってきた文章</h2>
+      ${(raw.lineMessages || []).length ? raw.lineMessages.map(m => `<div class="entry"><b>${esc(fmt(m.at))}</b>${esc(m.text)}</div>`).join('') : '<p class="muted">ありません。</p>'}
+    </div>
+
+    ${r.bookingType === 'dojo' ? `<div class="card"><h2>7. Pentagonの変化</h2><p class="muted">道場の<a href="${esc(report)}" target="_blank" rel="noopener">振り返りレポート</a>で見られます。</p></div>` : ''}
+
+    <div class="card">
+      <h2>${r.bookingType === 'dojo' ? '8' : '7'}. 稽古会メモ</h2>
+      <textarea id="memo" placeholder="当日のメモ（このページでだけ見られます）">${esc(r.memo || '')}</textarea>
+      <div style="margin-top:.5rem;display:flex;gap:.6rem;align-items:center">
+        <button id="saveMemo">メモを保存</button><span id="memoMsg" class="muted"></span>
+      </div>
+    </div>`;
+
+  document.getElementById('saveMemo').onclick = async e => {
+    e.target.disabled = true;
+    try {
+      await api('POST', null, { action: 'saveMemo', uid: r.id, memo: document.getElementById('memo').value });
+      document.getElementById('memoMsg').textContent = '保存しました';
+    } catch (err) { document.getElementById('memoMsg').textContent = err.message; }
+    e.target.disabled = false;
+  };
+  document.getElementById('regen').onclick = async e => {
+    if (!confirm('記録を集め直して、AIまとめを作り直しますか？（メモは残ります）')) return;
+    e.target.disabled = true; e.target.textContent = '作り直しています…';
+    try { renderOne(await api('POST', null, { action: 'regenerate', uid: r.id })); }
+    catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = 'AIまとめを作り直す'; }
+  };
+}
+
+(async () => {
+  try {
+    const uid = params.get('uid'), lid = params.get('lid');
+    if (uid) renderOne(await api('GET', { uid }));
+    else if (lid) renderOne(await api('GET', { lid }));
+    else renderList((await api('GET')).items || []);
+  } catch (e) {
+    document.getElementById('app').innerHTML = `<p class="err">${esc(e.message)}</p><p style="margin-top:.6rem"><a class="btn ghost" href="review.html">一覧へ</a></p>`;
+  }
+})();
+</script>
+</body>
+</html>
