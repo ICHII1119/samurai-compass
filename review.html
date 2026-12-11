@@ -58,7 +58,7 @@ td a { color: var(--gold); }
 <body>
 <div class="page">
   <h1>振り返りまとめ</h1>
-  <div class="sub">管理者用：21日間の記録と、振り返りで使うまとめ</div>
+  <div class="sub">管理者用：21日間の記録と、振り返りオンラインミーティングで使うまとめ</div>
   <div id="app"><p class="muted">読み込み中…</p></div>
 </div>
 
@@ -193,7 +193,7 @@ function renderOne(r) {
     ${r.bookingType === 'dojo' ? `<div class="card"><h2>7. Pentagonの変化</h2><p class="muted">道場の<a href="${esc(report)}" target="_blank" rel="noopener">振り返りレポート</a>で見られます。</p></div>` : ''}
 
     <div class="card">
-      <h2>${r.bookingType === 'dojo' ? '8' : '7'}. 稽古会メモ</h2>
+      <h2>${r.bookingType === 'dojo' ? '8' : '7'}. ミーティングメモ</h2>
       <textarea id="memo" placeholder="当日のメモ（このページでだけ見られます）">${esc(r.memo || '')}</textarea>
       <div style="margin-top:.5rem;display:flex;gap:.6rem;align-items:center">
         <button id="saveMemo">メモを保存</button><span id="memoMsg" class="muted"></span>
