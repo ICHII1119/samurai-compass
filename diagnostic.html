@@ -1883,12 +1883,20 @@ async function openSessionInviteModal(userId) {
   const spirit = spiritNames[lite?.spirit || dojo?.spiritPlan?.[ph]] || '';
   const phaseInfo = dojo?.spiritPlan ? `（Phase ${ph+1} · ${spirit}）` : spirit ? `（${spirit}）` : '';
 
+  // 予約リンクにLINE IDとニックネームを付けて、予約と利用者を自動で結びつける
+  const isDojoReview = dojo?.phaseStatus === 'waiting_review';
+  let bookingUrl = `https://cal.com/samurai-in-you/21dayafterfeedback?metadata[lineUserId]=${userId}&metadata[type]=${isDojoReview ? 'dojo' : 'lite'}`;
+  if (isDojoReview) bookingUrl += `&metadata[phase]=${ph}&metadata[track]=${dojo?.track || 'spirit'}`;
+  const nick = lite?.nickname || prof.displayName || '';
+  if (nick) bookingUrl += `&nickname=${encodeURIComponent(nick)}`;
+
   const defaultMsg =
     `⚔️ ${name} さま\n\n` +
     `21日間の稽古、お疲れ様でした。\n\n` +
     `振り返りオンラインセッションのご案内です${phaseInfo}。\n\n` +
-    `ご都合の良い日時をお知らせください。\n` +
-    `セッションは約30分、ZoomまたはGoogle Meetで行います。\n\n` +
+    `下のリンクから、ご都合の良い日時をお選びください。\n` +
+    `▼ 振り返りの日時を選ぶ\n${bookingUrl}\n\n` +
+    `セッションは約45分、オンラインで行います。\n\n` +
     `引き続き稽古を続けていきましょう。`;
 
   document.getElementById('session-invite-modal')?.remove();
@@ -3250,6 +3258,32 @@ async function renderAdminLearners() {
   }
 }
 
+// calBookings（作成・日程変更・キャンセルの記録）から、今有効ないちばん新しい振り返り予約を返す
+function latestReviewBooking(records) {
+  if (!Array.isArray(records) || !records.length) return null;
+  const at = r => {
+    const t = r.createdAt || r.rescheduledAt || r.cancelledAt;
+    return t?.toDate ? t.toDate().getTime() : (t ? new Date(t).getTime() : 0);
+  };
+  const active = new Map();
+  for (const r of [...records].sort((a, b) => at(a) - at(b))) {
+    if (r.event === 'created' && r.uid) active.set(r.uid, r.start);
+    else if (r.event === 'rescheduled') {
+      if (r.previousUid) active.delete(r.previousUid);
+      for (const [k, v] of active) if (v === r.previousStart) active.delete(k);
+      if (r.uid) active.set(r.uid, r.newStart);
+    } else if (r.event === 'cancelled' && r.uid) active.delete(r.uid);
+  }
+  const list = [...active.entries()].filter(([, st]) => st).map(([uid, start]) => ({ uid, start }));
+  if (!list.length) return null;
+  return list.sort((a, b) => new Date(b.start) - new Date(a.start))[0];
+}
+function formatReviewBookingDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  return d.toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 function buildLearnerCard(learner) {
   const { userId, profile, liteData, practiceData, dojoData } = learner;
 
@@ -3403,6 +3437,28 @@ function buildLearnerCard(learner) {
           📅 セッション案内を送る
         </button>
       </div>`;
+  }
+
+  // 振り返りの予約（cal.com からの通知で記録された calBookings から、今有効な予約を出す）
+  const reviewBooking = latestReviewBooking(stage === 'waiting_review' ? dojoData?.calBookings : (stage === 'lite_completed' || stage === 'dojo_ready') ? practiceData?.calBookings : null);
+  if (actionBtns && !reviewBooking && stage === 'waiting_review') {
+    actionBtns = actionBtns.replace(/<\/div>\s*$/, `
+        <a href="review.html?lid=${encodeURIComponent(userId)}" target="_blank" rel="noopener"
+          style="font-size:.73rem;padding:.3rem .9rem;border-radius:6px;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.45);color:var(--gold);text-decoration:none;font-weight:600">
+          📝 振り返りまとめ
+        </a>
+      </div>`);
+  }
+  if (actionBtns && reviewBooking) {
+    const bookingHtml = `
+      <div style="padding:.45rem 1rem;border-bottom:1px solid rgba(201,168,76,.06);display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;font-size:.76rem;color:#6dc46d">
+        <span>📅 振り返り予約：${escHtml(formatReviewBookingDate(reviewBooking.start))}</span>
+        <a href="review.html?lid=${encodeURIComponent(userId)}" target="_blank" rel="noopener"
+          style="font-size:.73rem;padding:.25rem .8rem;border-radius:6px;background:rgba(201,168,76,.12);border:1px solid rgba(201,168,76,.45);color:var(--gold);text-decoration:none;font-weight:600">
+          📝 振り返りまとめ
+        </a>
+      </div>`;
+    actionBtns = bookingHtml + actionBtns;
   }
 
   const avatarHtml = pic
