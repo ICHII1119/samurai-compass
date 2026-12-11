@@ -1641,15 +1641,15 @@ function calcRank() {
   const extraCompleted = (status === 'completed' || status === 'waiting_review' || status === 'skill_completed') ? 1 : 0;
 
   if (dojoTrack === 'skill') {
-    // Skill稽古中：四級〜錬士
-    const SKILL_RANKS = ['四級','三級','二級','一級','初段','二段','三段','四段','五段','錬士'];
-    const totalSkill = currentPhase + extraCompleted;
-    // Spirit5段階完了分(5)＋Skill完了数
-    const spiritBase = spiritPlan.length || 5;
-    const sub = `Skill ${totalSkill}/${skillPlan.length || 10}`;
-    if (totalSkill === 0) return { title: '五級', sub, level: 2 };
-    const rank = SKILL_RANKS[Math.min(totalSkill - 1, SKILL_RANKS.length - 1)];
-    return { title: rank, sub, level: totalSkill >= 5 ? 4 : 3 };
+    // Skill稽古中：Spirit5段階を終えた時点で六級。以降、Skillを2つ終えるごとに一級上がる。
+    // 2つ＝五級、4つ＝四級、6つ＝三級、8つ＝二級、10＝一級（ホームページの「級位 その先」と同じ）。
+    // 初段以降は、道場長との審査で決まるため、ここでは自動で付与しない。
+    const SKILL_KYU = ['六級','五級','四級','三級','二級','一級'];
+    const skillTotal = skillPlan.length || 10;
+    const totalSkill = Math.min(currentPhase + extraCompleted, skillTotal);
+    const sub = `Skill ${totalSkill}/${skillTotal}`;
+    const rank = SKILL_KYU[Math.min(Math.floor(totalSkill / 2), SKILL_KYU.length - 1)];
+    return { title: rank, sub, level: totalSkill >= 8 ? 4 : (totalSkill >= 2 ? 3 : 2) };
   }
 
   // Spirit稽古中（従来のロジック）
@@ -2718,7 +2718,11 @@ let _journalOpen = false;
 
 function renderJournal() {
   const allEntries = dojoData?.entries || [];
-  const textEntries = allEntries.filter(e => e.text && e.text.trim());
+  const textEntries = allEntries.filter(e => {
+    if (!e.text || !e.text.trim()) return false;
+    if (dojoTrack === 'skill') return e.track === 'skill';
+    return !e.track || e.track === 'spirit';
+  });
 
   const section = document.getElementById('journal-section');
   const countEl = document.getElementById('journal-count');
@@ -2749,7 +2753,11 @@ function toggleJournal() {
   list.style.display = '';
 
   const allEntries = dojoData?.entries || [];
-  const textEntries = allEntries.filter(e => e.text && e.text.trim());
+  const textEntries = allEntries.filter(e => {
+    if (!e.text || !e.text.trim()) return false;
+    if (dojoTrack === 'skill') return e.track === 'skill';
+    return !e.track || e.track === 'spirit';
+  });
 
   // フェーズごとにグループ化（新しい順）
   const byPhase = {};
@@ -2764,12 +2772,16 @@ function toggleJournal() {
 
   const phases = Object.keys(byPhase).map(Number).sort((a, b) => b - a);
   phases.forEach(ph => {
-    const spirit  = (dojoData.spiritPlan || [])[ph];
-    const sName   = SPIRIT_INFO[spirit]?.name || `Phase ${ph + 1}`;
+    // trackに応じた正しいplanから名前を取得
+    const plan   = dojoTrack === 'skill' ? skillPlan : spiritPlan;
+    const spirit = plan[ph] || (byPhase[ph][0]?.spirit);
+    const sName  = dojoTrack === 'skill'
+      ? (SKILL_NAMES[spirit] || spirit || `Skill ${ph + 1}`)
+      : (SPIRIT_INFO[spirit]?.name || `Phase ${ph + 1}`);
     const entries = byPhase[ph].sort((a, b) => b.day - a.day);
 
     html += `<div class="journal-phase-group">
-      <div class="journal-phase-header">Phase ${ph + 2} · ${sName}</div>`;
+      <div class="journal-phase-header">${dojoTrack === 'skill' ? 'Skill' : 'Phase'} ${ph + 1} · ${sName}</div>`;
 
     entries.forEach(e => {
       const dateLabel = (() => {
@@ -2777,7 +2789,10 @@ function toggleJournal() {
         const d = new Date(e.timestamp);
         return `${d.getMonth()+1}/${d.getDate()}（${DOW[d.getDay()]}）`;
       })();
-      const tip = TIPS_COMPACT[spirit] && TIPS_COMPACT[spirit][e.day - 1];
+      const entrySpirit = e.spirit || spirit;
+      const tip = dojoTrack === 'skill'
+        ? (SKILL_TIPS[entrySpirit]?.[e.day - 1])
+        : (TIPS_COMPACT[entrySpirit]?.[e.day - 1]);
       html += `
         <div class="journal-entry">
           <div class="journal-entry-hd">
