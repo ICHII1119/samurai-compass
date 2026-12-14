@@ -689,6 +689,15 @@ body {
 .dojo-followup-wrap { padding:.85rem .95rem; background:rgba(201,168,76,.03); border:1px solid rgba(201,168,76,.18); border-radius:10px; margin-top:.8rem }
 .dojo-followup-label { font-size:.6rem; letter-spacing:.12em; color:var(--muted); margin-bottom:.28rem; text-transform:uppercase }
 .dojo-followup-report { background:var(--bg3); border:1px solid var(--line); border-radius:8px; padding:.65rem .85rem; margin-top:.6rem; font-size:.82rem; line-height:1.7; color:var(--cream2) }
+/* ── LINEで届いた課題の画像 ── */
+.tip-image-wrap { margin:0 0 .8rem; border-radius:10px; overflow:hidden; border:1px solid var(--line); background:var(--bg2) }
+.tip-image { display:block; width:100%; height:auto }
+.tip-image-label { font-size:.68rem; letter-spacing:.08em; color:var(--muted); padding:.45rem .8rem .35rem }
+.journal-entry-more { margin-top:.5rem; font-size:.8rem; color:var(--muted) }
+.journal-entry-more summary { cursor:pointer; color:var(--gold2) }
+/* ── 武蔵からの言葉（未返信）のお知らせ ── */
+.musashi-notice { padding:.9rem 1rem; border-radius:var(--r); background:rgba(201,168,76,.07); border:1px solid rgba(201,168,76,.35) }
+.musashi-notice-title { font-size:.85rem; font-weight:600; color:var(--gold2); margin-bottom:.2rem }
 .fellow-banner {
   display: flex;
   align-items: center;
@@ -1300,6 +1309,9 @@ body {
       <div id="day-detail-area"></div>
     </div>
 
+    <!-- 武蔵からの言葉（まだ返信していないもの） -->
+    <div class="sw" id="musashi-notice-area" style="display:none"></div>
+
     <!-- Today's reflection -->
     <div class="reflection-section" id="reflection-area"></div>
 
@@ -1622,6 +1634,7 @@ let dateEntryMap  = {};
 let calYear, calMonth;
 let selectedDateStr = null;
 let fellowCount   = 0;      // 今日稽古した仲間の人数（自分含む）
+let _reflectionDay = null;  // 今日の記録欄に出している日
 
 function todayJstKey() {
   const jst = new Date(Date.now() + 9 * 60 * 60 * 1000);
@@ -1699,6 +1712,103 @@ function localDate(str) {
 }
 
 /* ── Init ── */
+/* ── LINEで届いた課題の画像（LINE配信と同じ tips/{spirit or Skill}_{DD}.png） ── */
+function planKeyForPhase(phase) {
+  const plan = dojoTrack === 'skill' ? skillPlan : spiritPlan;
+  return plan[phase] || null;
+}
+function tipFor(key, day) {
+  if (!key || !day) return null;
+  return dojoTrack === 'skill' ? SKILL_TIPS[key]?.[day - 1] : TIPS_COMPACT[key]?.[day - 1];
+}
+function tipImageBlock(key, day) {
+  if (!key || !day) return '';
+  const url = `tips/${key}_${String(day).padStart(2, '0')}.png`;
+  return `<div class="tip-image-wrap">
+      <div class="tip-image-label">DAY ${day} · LINEで届いた課題</div>
+      <img class="tip-image" src="${url}" alt="Day ${day} の課題" loading="lazy"
+           onerror="this.parentNode.style.display='none'">
+    </div>`;
+}
+function challengeBlock(tip, day, label) {
+  if (!tip) return '';
+  return `
+    <div class="today-challenge">
+      <div class="today-challenge-label">⚔ ${label} · Day ${day}</div>
+      <div class="today-challenge-title">${escHtml(tip.t)}</div>
+      <div class="today-challenge-body">${escHtml(tip.a)}</div>
+    </div>`;
+}
+
+/* ── 武蔵とのやりとり（キャッチボール） ── */
+function musashiMsgFor(phase, day) {
+  return (dojoData?.musashiMessages || []).filter(m => (m.phase ?? 0) === phase && m.day === day).slice(-1)[0] || null;
+}
+function followUpFor(phase, day) {
+  return (dojoData?.musashiFollowUps || {})[`${phase}_${day}`] || null;
+}
+// idp は同じ日を2か所に出しても入力欄のIDがぶつからないようにする接頭辞
+function catchBallHtml(phase, day, idp) {
+  const musashiMsg = musashiMsgFor(phase, day);
+  if (!musashiMsg) return '';
+  const followUp = followUpFor(phase, day);
+  const musashiBlock = `
+    <div class="facilitator-comment">
+      <div class="facilitator-comment-label">⚔️ 武蔵より</div>
+      <div class="facilitator-comment-text">${escHtml(musashiMsg.message).replace(/\n/g,'<br>')}</div>
+    </div>`;
+  if (!followUp?.followUpText) {
+    return musashiBlock + `
+    <div class="dojo-followup-wrap" id="${idp}dojo-followup-block-${day}">
+      <div class="dojo-followup-label">武蔵に返信する</div>
+      <div style="font-size:.75rem;color:var(--muted);margin-bottom:.5rem">武蔵の言葉を受けて、感じたことや実際に行動したことを教えてください。LINEのトークにそのまま返信しても届きます。</div>
+      <textarea class="reflection-textarea" id="${idp}dojo-followup-text-${day}" rows="3" placeholder="例：一拍おいてから返事をするようにしました。"></textarea>
+      <button class="btn-submit" id="${idp}dojo-followup-btn-${day}" onclick="submitDojoFollowUp(${day}, ${phase}, '${idp}')" style="margin-top:.65rem">⚔️ 武蔵に返信する</button>
+      <div id="${idp}dojo-followup-result-${day}" style="text-align:center;font-size:.78rem;margin-top:.4rem;color:var(--muted)"></div>
+    </div>`;
+  }
+  const secondMusashi = followUp.musashiFollowUp ? `
+    <div class="facilitator-comment" style="margin-top:.6rem">
+      <div class="facilitator-comment-label">⚔️ 武蔵より（返答）</div>
+      <div class="facilitator-comment-text">${escHtml(followUp.musashiFollowUp).replace(/\n/g,'<br>')}</div>
+    </div>` : '';
+  return musashiBlock + `
+    <div class="dojo-followup-report">
+      <div class="dojo-followup-label">あなたの返信</div>
+      <div>${escHtml(followUp.followUpText).replace(/\n/g,'<br>')}</div>
+    </div>` + secondMusashi;
+}
+
+// まだ返信していない武蔵の言葉のうち、いちばん新しいもの（14日以内）
+function latestOpenMusashi() {
+  const limit = Date.now() - 14 * 86400000;
+  let best = null;
+  for (const m of (dojoData?.musashiMessages || [])) {
+    const phase = m.phase ?? 0;
+    if (followUpFor(phase, m.day)?.followUpText) continue;
+    const at = m.sentAt ? Date.parse(m.sentAt) : 0;
+    if (at && at < limit) continue;
+    if (!best || at > best.at) best = { phase, day: m.day, at };
+  }
+  return best;
+}
+
+function renderMusashiNotice() {
+  const wrap = document.getElementById('musashi-notice-area');
+  if (!wrap) return;
+  const open = latestOpenMusashi();
+  // 今日の記録欄にすでに出ている日は重ねて出さない
+  const shownInReflection = open && open.phase === currentPhase && stampedDays.has(open.day)
+    && dojoData.phaseStatus === 'active' && _reflectionDay === open.day;
+  if (!open || shownInReflection) { wrap.style.display = 'none'; wrap.innerHTML = ''; return; }
+  wrap.style.display = '';
+  wrap.innerHTML = `
+    <div class="musashi-notice fade-up">
+      <div class="musashi-notice-title">⚔ Day ${open.day} の記録に、武蔵から言葉が届いています</div>
+      ${catchBallHtml(open.phase, open.day, 'n-')}
+    </div>`;
+}
+
 async function init() {
   if (!userId) { showError('LINEのメッセージからアクセスしてください。'); return; }
   try {
@@ -2037,6 +2147,7 @@ function render() {
         </div>`;
     }
   }
+  renderMusashiNotice();
 }
 
 function renderCalendar() {
@@ -2191,16 +2302,21 @@ function selectCalDate(dateStr, dayNum) {
 
   wrap.style.display = '';
 
+  const key = planKeyForPhase(currentPhase);
   if (entry) {
+    const phase = entry.phase ?? currentPhase;
     area.innerHTML = `
       <div class="day-detail-card fade-up">
         <div class="day-detail-hd">
           <span class="day-detail-date">${label}</span>
           <span class="done-badge">✓ Day ${dayNum}</span>
         </div>
-        <div class="day-reflection-text">
+        ${tipImageBlock(key, dayNum)}
+        ${challengeBlock(tipFor(key, dayNum), dayNum, 'この日の稽古')}
+        <div class="day-reflection-text" style="margin-top:.6rem">
           ${entry.text ? escHtml(entry.text).replace(/\n/g,'<br>') : '<span style="color:var(--muted)">（振り返りの記録なし）</span>'}
         </div>
+        ${catchBallHtml(phase, dayNum, 'd-')}
       </div>`;
   } else {
     const isPast = dateStr < dateToStr(new Date());
@@ -2210,6 +2326,7 @@ function selectCalDate(dateStr, dayNum) {
           <span class="day-detail-date">${label}</span>
           <span style="font-size:.68rem;color:var(--muted)">Day ${dayNum}</span>
         </div>
+        ${isPast ? tipImageBlock(key, dayNum) + challengeBlock(tipFor(key, dayNum), dayNum, 'この日の稽古') : ''}
         <div class="day-reflection-text" style="color:var(--muted)">
           ${isPast ? 'この日の記録はありません。' : '稽古の日を楽しみに。'}
         </div>
@@ -2230,53 +2347,21 @@ function changeMonth(dir) {
 function renderReflection(day) {
   const area = document.getElementById('reflection-area');
 
+  _reflectionDay = day;
+  const key = planKeyForPhase(currentPhase);
+
   if (stampedDays.has(day)) {
     const entry = phaseEntries.find(e => e.day === day);
-    // ファシリテーターからのコメント（武蔵BOT経由）
-    const musashiMsg = (dojoData?.musashiMessages || [])
-      .find(m => m.phase === currentPhase && m.day === day);
-    const followUpKey = `${currentPhase}_${day}`;
-    const followUp = (dojoData?.musashiFollowUps || {})[followUpKey];
-
-    let catchBallHtml = '';
-    if (musashiMsg) {
-      const musashiBlock = `
-        <div class="facilitator-comment">
-          <div class="facilitator-comment-label">⚔️ 武蔵より</div>
-          <div class="facilitator-comment-text">${escHtml(musashiMsg.message).replace(/\n/g,'<br>')}</div>
-        </div>`;
-      if (!followUp?.followUpText) {
-        catchBallHtml = musashiBlock + `
-        <div class="dojo-followup-wrap" id="dojo-followup-block-${day}">
-          <div class="dojo-followup-label">やったことを報告する</div>
-          <div style="font-size:.75rem;color:var(--muted);margin-bottom:.5rem">武蔵の言葉を受けて、実際に行動したことを教えてください。</div>
-          <textarea class="reflection-textarea" id="dojo-followup-text-${day}" rows="3" placeholder="例：一拍おいてから返事をするようにしました。"></textarea>
-          <button class="btn-submit" id="dojo-followup-btn-${day}" onclick="submitDojoFollowUp(${day})" style="margin-top:.65rem">⚔️ 武蔵に報告する</button>
-          <div id="dojo-followup-result-${day}" style="text-align:center;font-size:.78rem;margin-top:.4rem;color:var(--muted)"></div>
-        </div>`;
-      } else {
-        const secondMusashi = followUp.musashiFollowUp ? `
-        <div class="facilitator-comment" style="margin-top:.6rem">
-          <div class="facilitator-comment-label">⚔️ 武蔵より（返答）</div>
-          <div class="facilitator-comment-text">${escHtml(followUp.musashiFollowUp).replace(/\n/g,'<br>')}</div>
-        </div>` : '';
-        catchBallHtml = musashiBlock + `
-        <div class="dojo-followup-report">
-          <div class="dojo-followup-label">あなたの報告</div>
-          <div>${escHtml(followUp.followUpText).replace(/\n/g,'<br>')}</div>
-        </div>` + secondMusashi;
-      }
-    }
-
     area.innerHTML = `
       <div class="reflection-card fade-up">
         <div class="reflection-day-label">DAY ${day} · 記録済み</div>
+        ${tipImageBlock(key, day)}
         <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem">
           <svg width="28" height="28" viewBox="0 0 52 52" fill="none"><circle cx="26" cy="26" r="22" stroke="#3a7a4a" stroke-width="2.5"/><polyline points="15,26 22,34 37,17" stroke="#3a7a4a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span style="font-size:.88rem;color:var(--cream2)">Day ${day} の稽古を記録しました</span>
         </div>
         ${entry?.text ? `<div style="font-size:.82rem;color:var(--muted);line-height:1.7;padding:.55rem .75rem;background:var(--bg3);border-radius:6px">${escHtml(entry.text).replace(/\n/g,'<br>')}</div>` : ''}
-        ${catchBallHtml}
+        ${catchBallHtml(currentPhase, day, 'r-')}
       </div>`;
     return;
   }
@@ -2371,6 +2456,7 @@ function renderReflection(day) {
       <div class="reflection-day-label">DAY ${day} · 今日の気づき</div>
       <div class="reflection-title">稽古の振り返り</div>
       ${pastSelfHtml}
+      ${tipImageBlock(key, day)}
       ${challengeHtml}
       ${intentHtml}
       ${pastQuoteHtml}
@@ -2504,31 +2590,43 @@ function dismissCompleteOverlay() {
   overlay.classList.add('hide');
 }
 
-async function submitDojoFollowUp(day) {
-  const text = (document.getElementById(`dojo-followup-text-${day}`)?.value || '').trim();
-  if (!text) { alert('報告する内容を入力してください。'); return; }
-  const btn    = document.getElementById(`dojo-followup-btn-${day}`);
-  const result = document.getElementById(`dojo-followup-result-${day}`);
+async function submitDojoFollowUp(day, phase = currentPhase, idp = 'r-') {
+  const text = (document.getElementById(`${idp}dojo-followup-text-${day}`)?.value || '').trim();
+  if (!text) { alert('返信する内容を入力してください。'); return; }
+  const btn    = document.getElementById(`${idp}dojo-followup-btn-${day}`);
+  const result = document.getElementById(`${idp}dojo-followup-result-${day}`);
   if (btn) { btn.disabled = true; btn.textContent = '送信中...'; }
   if (result) result.textContent = '武蔵が返答を考えています...';
   try {
     const r = await fetch(DOJO_FOLLOW_UP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, phase: currentPhase, day, text })
+      body: JSON.stringify({ userId, phase, day, text })
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '送信失敗');
     if (!dojoData.musashiFollowUps) dojoData.musashiFollowUps = {};
-    const followUpKey = `${currentPhase}_${day}`;
-    dojoData.musashiFollowUps[followUpKey] = {
+    dojoData.musashiFollowUps[`${phase}_${day}`] = {
       followUpText: text,
       musashiFollowUp: data.musashiFollowUp || ''
     };
-    renderReflection(day);
+    // 表示中の場所をすべて描き直す
+    if (_reflectionDay === day && phase === currentPhase && stampedDays.has(day)) renderReflection(day);
+    if (selectedDateStr && phase === currentPhase && document.getElementById('day-detail-wrap').style.display !== 'none') {
+      const d = Math.round((localDate(selectedDateStr) - startDate) / 86400000) + 1;
+      if (d === day) selectCalDate(selectedDateStr, day);
+    }
+    if (idp === 'n-' && result) {
+      // お知らせ欄の中で送った場合は、返答をその場に出してから閉じる
+      const block = document.getElementById(`n-dojo-followup-block-${day}`);
+      if (block) block.outerHTML = `<div class="dojo-followup-report"><div class="dojo-followup-label">あなたの返信</div><div>${escHtml(text).replace(/\n/g,'<br>')}</div></div>`
+        + (data.musashiFollowUp ? `<div class="facilitator-comment" style="margin-top:.6rem"><div class="facilitator-comment-label">⚔️ 武蔵より（返答）</div><div class="facilitator-comment-text">${escHtml(data.musashiFollowUp).replace(/\n/g,'<br>')}</div></div>` : '');
+    } else {
+      renderMusashiNotice();
+    }
   } catch(e) {
     if (result) result.textContent = '送信に失敗しました: ' + e.message;
-    if (btn) { btn.disabled = false; btn.textContent = '⚔️ 武蔵に報告する'; }
+    if (btn) { btn.disabled = false; btn.textContent = '⚔️ 武蔵に返信する'; }
   }
 }
 
@@ -2737,6 +2835,29 @@ function renderJournal() {
   if (countEl) countEl.textContent = `${textEntries.length}件`;
 }
 
+// 記録一覧の各日に、課題の画像と武蔵とのやりとりを折りたたんで添える
+function journalExtras(key, phase, day, tip) {
+  const musashiMsg = musashiMsgFor(phase, day);
+  const followUp = followUpFor(phase, day);
+  const parts = [];
+  parts.push(`<details class="journal-entry-more">
+      <summary>課題を見る</summary>
+      <div style="margin-top:.5rem">${tipImageBlock(key, day)}${tip ? `<div style="color:var(--cream2);line-height:1.6">${escHtml(tip.a)}</div>` : ''}</div>
+    </details>`);
+  if (musashiMsg) {
+    const reply = followUp?.followUpText
+      ? `<div class="dojo-followup-report"><div class="dojo-followup-label">あなたの返信</div><div>${escHtml(followUp.followUpText).replace(/\n/g,'<br>')}</div></div>`
+        + (followUp.musashiFollowUp ? `<div class="facilitator-comment" style="margin-top:.6rem"><div class="facilitator-comment-label">⚔️ 武蔵より（返答）</div><div class="facilitator-comment-text">${escHtml(followUp.musashiFollowUp).replace(/\n/g,'<br>')}</div></div>` : '')
+      : '';
+    parts.push(`<details class="journal-entry-more">
+      <summary>武蔵とのやりとりを見る</summary>
+      <div class="facilitator-comment"><div class="facilitator-comment-label">⚔️ 武蔵より</div><div class="facilitator-comment-text">${escHtml(musashiMsg.message).replace(/\n/g,'<br>')}</div></div>
+      ${reply}
+    </details>`);
+  }
+  return parts.join('');
+}
+
 function toggleJournal() {
   _journalOpen = !_journalOpen;
   const list  = document.getElementById('journal-list');
@@ -2801,6 +2922,7 @@ function toggleJournal() {
           </div>
           ${tip ? `<div class="journal-entry-challenge">⚔ ${escHtml(tip.t)}</div>` : ''}
           <div class="journal-entry-text">${escHtml(e.text).replace(/\n/g,'<br>')}</div>
+          ${journalExtras(entrySpirit, ph, e.day, tip)}
         </div>`;
     });
 

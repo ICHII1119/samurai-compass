@@ -4064,15 +4064,16 @@ async function sendMusashiDojo(userId, entryKey, btn) {
   btn.disabled = true;
   btn.textContent = '送信中...';
   try {
+    const entry = _dojoEntryMap[entryKey] || {};
+    // phase・day も渡すと、LINEのメッセージにその日の記録ページへのリンクが付く
     const res = await fetch(MUSASHI_DOJO_SEND_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ADMIN_PIN}` },
-      body: JSON.stringify({ userId, message }),
+      body: JSON.stringify({ userId, message, phase: entry.phase ?? 0, day: entry.day ?? 0 }),
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || '送信失敗');
 
-    const entry = _dojoEntryMap[entryKey] || {};
     const sentAt = new Date().toISOString();
 
     // Firestoreに送付内容を保存

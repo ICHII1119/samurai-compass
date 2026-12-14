@@ -592,6 +592,15 @@ body {
 .conv-musashi { background:rgba(139,26,26,.07); border:1px solid rgba(201,168,76,.2) }
 .conv-musashi .conv-label { color:var(--gold); letter-spacing:.1em }
 .conv-followup-wrap { padding:.85rem .95rem; background:rgba(201,168,76,.03); border:1px solid rgba(201,168,76,.18); border-radius:10px; margin-top:.1rem }
+/* ── LINEで届いた課題の画像 ── */
+.tip-image-wrap { max-width:480px; margin:0 auto .9rem; border-radius:12px; overflow:hidden; border:1px solid rgba(201,168,76,.25); background:var(--bg2) }
+.tip-image-wrap.in-card { margin:0 0 .7rem }
+.tip-image { display:block; width:100%; height:auto }
+.tip-image-label { font-size:.6rem; letter-spacing:.12em; color:var(--muted); padding:.45rem .8rem .35rem }
+/* ── 武蔵からの言葉（未返信）のお知らせ ── */
+.musashi-notice { max-width:480px; margin:0 auto .9rem; padding:.85rem .95rem; border-radius:10px; background:rgba(139,26,26,.07); border:1px solid rgba(201,168,76,.3) }
+.musashi-notice-title { font-size:.8rem; color:var(--gold); margin-bottom:.35rem }
+.musashi-notice-text { font-size:.8rem; color:var(--cream2); line-height:1.6; margin-bottom:.6rem }
 </style>
 </head>
 <body>
@@ -670,6 +679,9 @@ body {
 
   <!-- Rank history -->
   <div id="rank-history-area"></div>
+
+  <!-- 武蔵からの言葉（まだ返信していない日） -->
+  <div class="reflection-section" id="musashi-notice-area"></div>
 
   <!-- Today's reflection -->
   <div class="reflection-section" id="reflection-area"></div>
@@ -792,6 +804,124 @@ function localDate(str) {
   // Parse YYYY-MM-DD as local time
   const [y, m, d] = str.split('-').map(Number);
   return new Date(y, m - 1, d);
+}
+
+/* ── LINEで届いた課題の画像（LINE配信と同じ tips/{spirit}_{DD}.png） ── */
+function tipImageUrl(day) {
+  if (!liteSpirit || !day) return null;
+  return `tips/${liteSpirit}_${String(day).padStart(2, '0')}.png`;
+}
+function tipImageBlock(day, inCard) {
+  const url = tipImageUrl(day);
+  if (!url) return '';
+  return `<div class="tip-image-wrap${inCard ? ' in-card' : ''}">
+      <div class="tip-image-label">DAY ${day} · LINEで届いた課題</div>
+      <img class="tip-image" src="${url}" alt="Day ${day} の課題" loading="lazy"
+           onerror="this.parentNode.style.display='none'">
+    </div>`;
+}
+
+/* ── 武蔵とのやりとり ── */
+function musashiRepliesFor(day) {
+  const musashiRepliesDay = (practiceData.musashiReplies || {})[String(day)];
+  // adminComments にその日のコメントがあれば reply として扱う（後方互換）
+  const adminComment = (practiceData.adminComments || []).filter(c => Number(c.day) === day).slice(-1)[0];
+  return musashiRepliesDay?.reply
+    ? musashiRepliesDay
+    : adminComment
+      ? { reply: adminComment.text, ...(musashiRepliesDay || {}) }
+      : null;
+}
+
+// 課題・自分の記録・武蔵とのやりとりを一続きで表示する。
+// idp は同じ日を2か所に出しても入力欄のIDがぶつからないようにする接頭辞。
+function conversationHtml(day, entry, idp) {
+  const tip = liteSpirit ? (TIPS_COMPACT[liteSpirit] || [])[day - 1] : null;
+  const replies = musashiRepliesFor(day);
+
+  const challengeBlock = tip ? `
+      <div class="conv-block conv-challenge">
+        <div class="conv-label">今日の課題</div>
+        <div style="font-weight:600;margin-bottom:.22rem;color:var(--cream)">${escHtml(tip.t)}</div>
+        <div style="color:var(--cream2)">${escHtml(tip.a)}</div>
+      </div>` : '';
+
+  const participantBlock = entry?.text ? `
+      <div class="conv-block conv-participant">
+        <div class="conv-label">あなたの記録</div>
+        <div style="color:var(--cream2)">${escHtml(entry.text).replace(/\n/g,'<br>')}</div>
+      </div>` : '';
+
+  let musashiSection = '';
+  if (replies?.reply) {
+    const musashiFirstBlock = `
+        <div class="conv-block conv-musashi">
+          <div class="conv-label">⚔ 武蔵より</div>
+          <div style="color:var(--cream2)">${escHtml(replies.reply).replace(/\n/g,'<br>')}</div>
+        </div>`;
+    if (!replies.followUpText) {
+      musashiSection = musashiFirstBlock + `
+        <div class="conv-followup-wrap" id="${idp}followup-block-${day}">
+          <div class="conv-label">武蔵に返信する</div>
+          <div style="font-size:.75rem;color:var(--muted);margin-bottom:.5rem">武蔵の言葉を受けて、感じたことや実際に行動したことを教えてください。LINEのトークにそのまま返信しても届きます。</div>
+          <textarea class="reflection-textarea" id="${idp}followup-text-${day}" rows="3" placeholder="例：一拍おいてから返事をするようにしました。"></textarea>
+          <button class="btn-submit" id="${idp}followup-btn-${day}" onclick="submitFollowUp(${day}, '${idp}')" style="margin-top:.65rem">
+            ⚔️ 武蔵に返信する
+          </button>
+          <div id="${idp}followup-result-${day}" style="text-align:center;font-size:.78rem;margin-top:.4rem;color:var(--muted)"></div>
+        </div>`;
+    } else {
+      const followUpBlock = `
+        <div class="conv-block conv-participant">
+          <div class="conv-label">あなたの返信</div>
+          <div style="color:var(--cream2)">${escHtml(replies.followUpText).replace(/\n/g,'<br>')}</div>
+        </div>`;
+      const musashiSecondBlock = replies.musashiFollowUp ? `
+        <div class="conv-block conv-musashi">
+          <div class="conv-label">⚔ 武蔵より（返答）</div>
+          <div style="color:var(--cream2)">${escHtml(replies.musashiFollowUp).replace(/\n/g,'<br>')}</div>
+        </div>` : '';
+      musashiSection = musashiFirstBlock + followUpBlock + musashiSecondBlock;
+    }
+  }
+  return `<div class="conv-thread">${challengeBlock}${participantBlock}${musashiSection}</div>`;
+}
+
+// カレンダーをその日の月に合わせてから、その日の詳細を開く
+function openPastDay(dateStr, day) {
+  const d = localDate(dateStr);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  selectCalDate(dateStr, day);
+}
+
+// まだ返信していない武蔵の言葉のうち、いちばん新しいもの
+function latestOpenMusashiDay() {
+  let best = null;
+  for (const day of stampedDays) {
+    const r = musashiRepliesFor(day);
+    if (!r?.reply || r.followUpText) continue;
+    const at = r.replySentAt ? Date.parse(r.replySentAt) : 0;
+    if (!best || at > best.at || (at === best.at && day > best.day)) best = { day, at, reply: r.reply };
+  }
+  return best;
+}
+
+function renderMusashiNotice() {
+  const area = document.getElementById('musashi-notice-area');
+  if (!area) return;
+  const open = latestOpenMusashiDay();
+  // 今日の記録欄にすでに出ている日は重ねて出さない
+  const reflectionShows = !(stampedDays.size >= 21) && todayDay === open?.day;
+  if (!open || reflectionShows || !startDate) { area.innerHTML = ''; return; }
+  const dateStr = dateToStr(addDays(startDate, open.day - 1));
+  const preview = open.reply.length > 60 ? open.reply.slice(0, 60) + '…' : open.reply;
+  area.innerHTML = `
+    <div class="musashi-notice fade-up">
+      <div class="musashi-notice-title">⚔ Day ${open.day} の記録に、武蔵から言葉が届いています</div>
+      <div class="musashi-notice-text">${escHtml(preview).replace(/\n/g,'<br>')}</div>
+      <button class="btn-submit" onclick="openPastDay('${dateStr}', ${open.day})">読んで返信する</button>
+    </div>`;
 }
 
 /* ── Init ── */
@@ -1030,6 +1160,8 @@ function render() {
   }
   renderCalendar();
 
+  renderMusashiNotice();
+
   if (completed) {
     showCompletion();
   } else if (todayDay >= 1 && todayDay <= 21) {
@@ -1139,9 +1271,9 @@ function selectCalDate(dateStr, dayNum) {
           <span class="day-detail-date">${label}</span>
           <span class="done-badge">✓ Day ${dayNum}</span>
         </div>
-        <div class="day-reflection-text">
-          ${entry.text ? escHtml(entry.text).replace(/\n/g,'<br>') : '<span style="color:var(--muted)">（振り返りの記録なし）</span>'}
-        </div>
+        ${tipImageBlock(dayNum, true)}
+        ${entry.text ? '' : '<div class="day-reflection-text" style="color:var(--muted)">（振り返りの記録なし）</div>'}
+        ${conversationHtml(dayNum, entry, 'd-')}
         ${savedMemo ? `
           <div style="margin-top:.75rem;padding:.55rem .75rem;background:var(--bg3);border-radius:6px">
             <div style="font-size:.6rem;color:var(--muted);letter-spacing:.1em;margin-bottom:.2rem">自分用メモ</div>
@@ -1150,12 +1282,19 @@ function selectCalDate(dateStr, dayNum) {
       </div>`;
   } else {
     const isPast = dateStr < dateToStr(new Date());
+    const tip = (isPast && liteSpirit) ? (TIPS_COMPACT[liteSpirit] || [])[dayNum - 1] : null;
     area.innerHTML = `
       <div class="day-detail-card fade-up">
         <div class="day-detail-hd">
           <span class="day-detail-date">${label}</span>
           <span style="font-size:.68rem;color:var(--muted)">Day ${dayNum}</span>
         </div>
+        ${isPast ? tipImageBlock(dayNum, true) : ''}
+        ${tip ? `<div class="conv-thread"><div class="conv-block conv-challenge">
+          <div class="conv-label">この日の課題</div>
+          <div style="font-weight:600;margin-bottom:.22rem;color:var(--cream)">${escHtml(tip.t)}</div>
+          <div style="color:var(--cream2)">${escHtml(tip.a)}</div>
+        </div></div>` : ''}
         <div class="day-reflection-text" style="color:var(--muted)">
           ${isPast ? 'この日の記録はありません。' : '稽古の日を楽しみに。'}
         </div>
@@ -1206,75 +1345,18 @@ function renderReflection(day) {
 
   if (stampedDays.has(day)) {
     const entry = (practiceData.entries || []).find(e => e.day === day);
-    const spiritKey = liteSpirit || null;
-    const tip = spiritKey ? (TIPS_COMPACT[spiritKey] || [])[day - 1] : null;
-    const musashiRepliesDay = (practiceData.musashiReplies || {})[String(day)];
-    // adminComments にその日のコメントがあれば reply として扱う（後方互換）
-    const adminComment = (practiceData.adminComments || []).filter(c => Number(c.day) === day).slice(-1)[0];
-    const replies = musashiRepliesDay?.reply
-      ? musashiRepliesDay
-      : adminComment
-        ? { reply: adminComment.text, ...(musashiRepliesDay || {}) }
-        : null;
-
-    const challengeBlock = tip ? `
-      <div class="conv-block conv-challenge">
-        <div class="conv-label">今日の課題</div>
-        <div style="font-weight:600;margin-bottom:.22rem;color:var(--cream)">${escHtml(tip.t)}</div>
-        <div style="color:var(--cream2)">${escHtml(tip.a)}</div>
-      </div>` : '';
-
-    const participantBlock = entry?.text ? `
-      <div class="conv-block conv-participant">
-        <div class="conv-label">あなたの記録</div>
-        <div style="color:var(--cream2)">${escHtml(entry.text).replace(/\n/g,'<br>')}</div>
-      </div>` : '';
-
-    let musashiSection = '';
-    if (replies?.reply) {
-      const musashiFirstBlock = `
-        <div class="conv-block conv-musashi">
-          <div class="conv-label">⚔ 武蔵より</div>
-          <div style="color:var(--cream2)">${escHtml(replies.reply).replace(/\n/g,'<br>')}</div>
-        </div>`;
-      if (!replies.followUpText) {
-        musashiSection = musashiFirstBlock + `
-        <div class="conv-followup-wrap" id="followup-block-${day}">
-          <div class="conv-label">やったことを報告する</div>
-          <div style="font-size:.75rem;color:var(--muted);margin-bottom:.5rem">武蔵の言葉を受けて、実際に行動したことを教えてください。どんな小さなことでも構いません。</div>
-          <textarea class="reflection-textarea" id="followup-text-${day}" rows="3" placeholder="例：一拍おいてから返事をするようにしました。"></textarea>
-          <button class="btn-submit" id="followup-btn-${day}" onclick="submitFollowUp(${day})" style="margin-top:.65rem">
-            ⚔️ 武蔵に報告する
-          </button>
-          <div id="followup-result-${day}" style="text-align:center;font-size:.78rem;margin-top:.4rem;color:var(--muted)"></div>
-        </div>`;
-      } else {
-        const followUpBlock = `
-        <div class="conv-block conv-participant">
-          <div class="conv-label">あなたの報告</div>
-          <div style="color:var(--cream2)">${escHtml(replies.followUpText).replace(/\n/g,'<br>')}</div>
-        </div>`;
-        const musashiSecondBlock = replies.musashiFollowUp ? `
-        <div class="conv-block conv-musashi">
-          <div class="conv-label">⚔ 武蔵より（返答）</div>
-          <div style="color:var(--cream2)">${escHtml(replies.musashiFollowUp).replace(/\n/g,'<br>')}</div>
-        </div>` : '';
-        musashiSection = musashiFirstBlock + followUpBlock + musashiSecondBlock;
-      }
-    }
-
     area.innerHTML = `
+      ${tipImageBlock(day)}
       <div class="reflection-card fade-up">
         <div class="reflection-day-label">DAY ${day} · 記録済み</div>
-        <div class="conv-thread">
-          ${challengeBlock}${participantBlock}${musashiSection}
-        </div>
+        ${conversationHtml(day, entry, 'r-')}
       </div>
       ${memoBlock(day, savedMemo)}`;
     return;
   }
 
   area.innerHTML = `
+    ${tipImageBlock(day)}
     <div class="reflection-card fade-up">
       <div class="reflection-day-label">DAY ${day} · 今日の気づき</div>
       <div class="reflection-title">稽古の振り返り</div>
@@ -1395,12 +1477,13 @@ async function submitPractice(day) {
 }
 
 /* ── Follow-up catch-ball ── */
-async function submitFollowUp(day) {
-  const text = (document.getElementById(`followup-text-${day}`)?.value || '').trim();
-  if (!text) { alert('報告する内容を入力してください。'); return; }
-  const btn    = document.getElementById(`followup-btn-${day}`);
-  const result = document.getElementById(`followup-result-${day}`);
+async function submitFollowUp(day, idp = 'r-') {
+  const text = (document.getElementById(`${idp}followup-text-${day}`)?.value || '').trim();
+  if (!text) { alert('返信する内容を入力してください。'); return; }
+  const btn    = document.getElementById(`${idp}followup-btn-${day}`);
+  const result = document.getElementById(`${idp}followup-result-${day}`);
   if (btn) { btn.disabled = true; btn.textContent = '送信中...' }
+  if (result) result.textContent = '武蔵が返答を考えています...';
   try {
     const res = await fetch(FOLLOW_UP_URL, {
       method: 'POST',
@@ -1413,10 +1496,16 @@ async function submitFollowUp(day) {
     if (!practiceData.musashiReplies[String(day)]) practiceData.musashiReplies[String(day)] = {};
     practiceData.musashiReplies[String(day)].followUpText = text;
     practiceData.musashiReplies[String(day)].musashiFollowUp = data.musashiFollowUp || '';
-    renderReflection(day);
+    // 表示中の場所をすべて描き直す
+    if (todayDay === day && stampedDays.size < 21) renderReflection(day);
+    if (selectedDateStr && document.getElementById('day-detail-wrap').style.display !== 'none') {
+      const d = Math.round((localDate(selectedDateStr) - startDate) / 86400000) + 1;
+      if (d === day) selectCalDate(selectedDateStr, day);
+    }
+    renderMusashiNotice();
   } catch(e) {
     console.error(e);
-    if (btn) { btn.disabled = false; btn.textContent = '⚔️ 武蔵に報告する' }
+    if (btn) { btn.disabled = false; btn.textContent = '⚔️ 武蔵に返信する' }
     if (result) { result.style.color = 'var(--red)'; result.textContent = '送信に失敗しました。もう一度お試しください。' }
   }
 }
