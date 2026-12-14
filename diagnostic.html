@@ -2946,8 +2946,8 @@ async function renderAdminDojo() {
       const phaseStatus  = d.phaseStatus || null;
 
       entries.forEach(e => {
-        const key = `${userId}-${e.phase ?? 0}-${e.day}`;
-        _dojoEntryMap[key] = { day: e.day, phase: e.phase ?? 0, spirit: e.spirit, text: e.text || '' };
+        const key = dojoEntryKey(userId, e);
+        _dojoEntryMap[key] = dojoEntryMapValue(e);
       });
 
       const profile  = nameMap[userId];
@@ -3045,13 +3045,13 @@ async function renderAdminDojo() {
             ${entries.length === 0
               ? `<div style="color:var(--muted);font-size:.8rem;text-align:center;padding:1rem 0">振り返りはまだありません</div>`
               : entries.map(e => {
-                const key    = `${userId}-${e.phase ?? 0}-${e.day}`;
+                const key    = dojoEntryKey(userId, e);
                 const col    = SPIRIT_COLORS_D[e.spirit] || 'var(--gold)';
-                const spName = SPIRIT_JP_D[e.spirit]     || e.spirit;
+                const spName = dojoStageName(e);
                 const ts     = e.timestamp ? new Date(e.timestamp) : null;
                 const dateStr = ts && !isNaN(ts) ? `${ts.getMonth()+1}/${ts.getDate()}` : '';
-                const ph     = e.phase != null ? `P${e.phase+1}` : '';
-                const sent   = (d.musashiMessages || []).find(m => m.phase === (e.phase ?? 0) && m.day === e.day);
+                const ph     = e.phase != null ? `${dojoEntryTrack(e) === 'skill' ? 'S' : 'P'}${e.phase+1}` : '';
+                const sent   = dojoMusashiFor(d.musashiMessages, e, d.entries);
                 return `
                   <div style="padding:.6rem 0;border-bottom:1px solid rgba(255,255,255,.04)">
                     <div style="font-size:.65rem;color:${col};margin-bottom:.2rem">${dateStr}　${ph} Day ${e.day}　${spName}</div>
@@ -3470,17 +3470,12 @@ async function toggleLearnerCard(userId) {
 
     // 入門編・道場をタイムスタンプ順に統合
     const liteRaw = (practiceData?.entries || []).map(e => ({ ...e, _src: 'lite' }));
-    const musashiMsgMap = {};
-    (dojoData?.musashiMessages || []).forEach(m => {
-      const k = `${m.phase ?? 0}-${m.day}`;
-      if (!musashiMsgMap[k] || m.sentAt > musashiMsgMap[k].sentAt) musashiMsgMap[k] = m;
-    });
     const dojoRaw = (dojoData?.entries || []).map(e => ({ ...e, _src: 'dojo' }));
 
     // エントリマップを事前登録
     dojoRaw.forEach(e => {
-      const key = `${userId}-${e.phase ?? 0}-${e.day}`;
-      _dojoEntryMap[key] = { day: e.day, phase: e.phase ?? 0, spirit: e.spirit, text: e.text || '' };
+      const key = dojoEntryKey(userId, e);
+      _dojoEntryMap[key] = dojoEntryMapValue(e);
     });
     liteRaw.forEach(e => {
       const key = `${userId}-lite-${e.day}`;
@@ -3549,9 +3544,9 @@ async function toggleLearnerCard(userId) {
           </div>`;
         } else {
           // 道場エントリ
-          const key    = `${userId}-${e.phase ?? 0}-${e.day}`;
+          const key    = dojoEntryKey(userId, e);
           const col    = SPIRIT_COL_L[e.spirit] || 'var(--gold)';
-          const spName = SPIRIT_JP_L[e.spirit] || e.spirit || '—';
+          const spName = dojoStageName(e) || '—';
           return `<div data-ts="${ts ? ts.getTime() : 0}" ${isUnread ? 'data-unread-dojo="1"' : ''} style="padding:.6rem 1.1rem;border-top:1px solid rgba(255,255,255,.04)${isUnread ? ';background:rgba(224,80,80,.04)' : ''}">
             <div style="display:flex;gap:.7rem;align-items:flex-start">
               <div style="flex-shrink:0;width:32px;height:32px;background:${isUnread ? 'rgba(224,80,80,.2)' : col + '22'};border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;position:relative">
@@ -3561,21 +3556,21 @@ async function toggleLearnerCard(userId) {
               </div>
               <div style="flex:1">
                 <div style="display:flex;align-items:center;gap:.35rem;margin-bottom:.2rem;flex-wrap:wrap">
-                  <span style="font-size:.65rem;color:${col}">Phase ${(e.phase ?? 0) + 1} · ${spName}</span>
+                  <span style="font-size:.65rem;color:${col}">${dojoStageLabel(e)} · ${spName}</span>
                   ${dateStr ? `<span style="font-size:.62rem;color:var(--muted)">${dateStr}</span>` : ''}
                   ${isUnread ? `<span class="unread-label-dojo" style="font-size:.62rem;background:#e05050;color:#fff;padding:.1rem .4rem;border-radius:100px;font-weight:600">未読</span>` : ''}
                 </div>
                 <div style="font-size:.85rem;color:var(--cream2);line-height:1.65">${e.text ? escHtml(e.text).replace(/\n/g,'<br>') : '<span style="color:var(--muted);font-style:italic">（記録なし）</span>'}</div>
                 ${(() => {
-            const sent = musashiMsgMap[`${e.phase ?? 0}-${e.day}`];
+            const sent = dojoMusashiFor(dojoData?.musashiMessages, e, dojoData?.entries);
             return sent
               ? `<div id="musashi-result-${key}" style="display:block;margin:.4rem 0">${buildMusashiSentHtml(sent.message, sent.sentAt)}</div>`
               : `<div id="musashi-result-${key}" style="display:none;margin:.4rem 0;padding:.45rem .65rem;background:rgba(201,168,76,.07);border-left:2px solid var(--gold);border-radius:0 4px 4px 0;font-size:.8rem;color:var(--cream2);line-height:1.6"></div>`;
           })()}
                 <div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;align-items:center">
                   <button id="musashi-btn-${key}" onclick="generateMusashiDojo('${userId}','${key}',this)"
-                    style="font-size:.72rem;padding:.3rem .75rem;border-radius:6px;${musashiMsgMap[`${e.phase ?? 0}-${e.day}`] ? 'background:rgba(100,200,100,.1);border:1px solid rgba(100,200,100,.4);color:#6dc46d' : 'background:rgba(201,168,76,.1);border:1px solid rgba(201,168,76,.35);color:var(--gold)'};cursor:pointer">
-                    ${musashiMsgMap[`${e.phase ?? 0}-${e.day}`] ? '✅ 送信済み（再送）' : '⚔️ 武蔵BOT発動'}
+                    style="font-size:.72rem;padding:.3rem .75rem;border-radius:6px;${dojoMusashiFor(dojoData?.musashiMessages, e, dojoData?.entries) ? 'background:rgba(100,200,100,.1);border:1px solid rgba(100,200,100,.4);color:#6dc46d' : 'background:rgba(201,168,76,.1);border:1px solid rgba(201,168,76,.35);color:var(--gold)'};cursor:pointer">
+                    ${dojoMusashiFor(dojoData?.musashiMessages, e, dojoData?.entries) ? '✅ 送信済み（再送）' : '⚔️ 武蔵BOT発動'}
                   </button>
                   <button onclick="deleteEntryRecord('${userId}','${e.timestamp}','dojo',this)"
                     style="font-size:.68rem;padding:.25rem .6rem;border-radius:6px;background:rgba(180,60,60,.1);border:1px solid rgba(180,60,60,.35);color:#c06060;cursor:pointer">🗑 削除</button>
@@ -3791,6 +3786,50 @@ const _liteEntryMap = {}; // userId-lite-day → entry object
 const _pendingDojoChallenge = {}; // entryKey → {spirit, title, body}
 let _coachMap = {}; // coachId → { name, lineUserId, email }
 const SPIRIT_JP_NAMES = { hei:'平常心', jiko:'自己鍛錬', flex:'柔軟な適応力', strat:'戦略的思考', sei:'誠実さ' };
+const SKILL_JP_NAMES  = { Attunement:'嗜む', Cultivation:'資質器量', Psychosomatic:'心身一如', Objectivity:'虚の心', Adaptability:'有構無構', Optimization:'二刀一', Discernment:'打つと当たる', Perspective:'観見', Rhythm:'陰陽の足', Timing:'拍子' };
+// 道場はSPIRITのあとにSKILLが Phase 0 から数え直すため、同じ phase・day の記録が2つある。
+// SKILLの記録と武蔵の言葉は別のものとして扱う（track のない古い記録はSPIRIT）。
+function dojoEntryTrack(e) {
+  return e?.track === 'skill' || (e?.spirit && SKILL_JP_NAMES[e.spirit]) ? 'skill' : 'spirit';
+}
+function dojoEntryKey(userId, e) {
+  const ph = e.phase ?? 0;
+  return dojoEntryTrack(e) === 'skill' ? `${userId}-skill-${ph}-${e.day}` : `${userId}-${ph}-${e.day}`;
+}
+function dojoEntryMapValue(e) {
+  return { day: e.day, phase: e.phase ?? 0, spirit: e.spirit, track: dojoEntryTrack(e), text: e.text || '' };
+}
+function dojoTs(x) {
+  if (!x) return 0;
+  if (typeof x === 'string') return Date.parse(x) || 0;
+  if (typeof x.toDate === 'function') return x.toDate().getTime();
+  if (x.seconds != null) return x.seconds * 1000;
+  return Number(x) || 0;
+}
+// track の付いていない古い武蔵の言葉は、同じ phase・day のSKILLの記録が言葉より前にあればSKILLのものとみなす
+function dojoMusashiTrack(m, entries) {
+  if (m?.track === 'skill' || m?.track === 'spirit') return m.track;
+  const sent = dojoTs(m?.sentAt);
+  if (!sent) return 'spirit';
+  const ph = m.phase ?? 0;
+  return (entries || []).some(e => {
+    const at = dojoTs(e.timestamp);
+    return dojoEntryTrack(e) === 'skill' && (e.phase ?? 0) === ph && e.day === m.day && at && at <= sent;
+  }) ? 'skill' : 'spirit';
+}
+function dojoMusashiFor(msgs, e, entries) {
+  const tr = dojoEntryTrack(e), ph = e.phase ?? 0;
+  return (msgs || [])
+    .filter(m => (m.phase ?? 0) === ph && m.day === e.day && dojoMusashiTrack(m, entries) === tr)
+    .sort((a, b) => String(a.sentAt || '').localeCompare(String(b.sentAt || '')))
+    .slice(-1)[0] || null;
+}
+function dojoStageName(e) {
+  return dojoEntryTrack(e) === 'skill' ? (SKILL_JP_NAMES[e.spirit] || e.spirit) : (SPIRIT_JP_NAMES[e.spirit] || e.spirit);
+}
+function dojoStageLabel(e) {
+  return `${dojoEntryTrack(e) === 'skill' ? 'Skill' : 'Phase'} ${(e.phase ?? 0) + 1}`;
+}
 
 async function toggleDojoEntries(userId, btn) {
   const container = document.getElementById(`dojo-entries-${userId}`);
@@ -3821,11 +3860,11 @@ async function toggleDojoEntries(userId, btn) {
     const SPIRIT_JP = { hei:'平常心', jiko:'自己鍛錬', flex:'柔軟な適応力', strat:'戦略的思考', sei:'誠実さ' };
 
     container.innerHTML = entries.map(e => {
-      const key = `${userId}-${e.phase ?? 0}-${e.day}`;
-      _dojoEntryMap[key] = { day: e.day, phase: e.phase ?? 0, spirit: e.spirit, text: e.text || '' };
+      const key = dojoEntryKey(userId, e);
+      _dojoEntryMap[key] = dojoEntryMapValue(e);
       const col = SPIRIT_COLORS[e.spirit] || 'var(--gold)';
-      const spName = SPIRIT_JP[e.spirit] || e.spirit;
-      const phaseLabel = e.phase !== undefined ? `Phase ${e.phase + 1} ` : '';
+      const spName = dojoStageName(e);
+      const phaseLabel = e.phase !== undefined ? `${dojoStageLabel(e)} ` : '';
       const tsLabel = e.timestamp ? (() => { const d = new Date(e.timestamp); return `${d.getMonth()+1}/${d.getDate()}`; })() : '';
       return `
         <div style="padding:.6rem 0;border-bottom:1px solid rgba(255,255,255,.04)">
@@ -3965,7 +4004,8 @@ async function generateMusashiDojo(userId, entryKey, btn) {
   resultDiv.style.display = 'block';
   resultDiv.innerHTML = '<div style="font-size:.8rem;color:var(--muted)">武蔵が言葉を選んでいます...</div>';
 
-  const spiritName = SPIRIT_JP_NAMES[entry.spirit] || entry.spirit;
+  const spiritName = dojoStageName(entry);
+  const isSkill    = entry.track === 'skill';
 
   try {
     const res = await fetch(ANTHROPIC_PROXY_URL, {
@@ -3998,8 +4038,8 @@ async function generateMusashiDojo(userId, entryKey, btn) {
         messages: [{
           role: 'user',
           content:
-            `【Phase】Phase ${(entry.phase ?? 0) + 1}　Day ${entry.day}\n` +
-            `【課題のSpirit】${spiritName}\n` +
+            `【${isSkill ? 'Skill' : 'Phase'}】${dojoStageLabel(entry)}　Day ${entry.day}\n` +
+            `【${isSkill ? '課題のSkill' : '課題のSpirit'}】${spiritName}\n` +
             `【稽古者の振り返り】\n${entry.text}\n\n` +
             `宮本武蔵として60〜120文字で返答してください。マークダウン・箇条書き・記号は使わず、地の文のみで。`,
         }],
@@ -4069,7 +4109,7 @@ async function sendMusashiDojo(userId, entryKey, btn) {
     const res = await fetch(MUSASHI_DOJO_SEND_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${ADMIN_PIN}` },
-      body: JSON.stringify({ userId, message, phase: entry.phase ?? 0, day: entry.day ?? 0 }),
+      body: JSON.stringify({ userId, message, phase: entry.phase ?? 0, day: entry.day ?? 0, track: entry.track || 'spirit' }),
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || '送信失敗');
@@ -4081,6 +4121,7 @@ async function sendMusashiDojo(userId, entryKey, btn) {
       musashiMessages: firebase.firestore.FieldValue.arrayUnion({
         phase: entry.phase ?? 0,
         day: entry.day ?? 0,
+        track: entry.track === 'skill' ? 'skill' : 'spirit', // SKILLは Phase 0 から数え直すので、どちらの言葉かを残す
         message,
         sentAt,
       })

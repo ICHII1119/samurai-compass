@@ -1741,11 +1741,40 @@ function challengeBlock(tip, day, label) {
 }
 
 /* ── 武蔵とのやりとり（キャッチボール） ── */
+// SKILLは Phase 0 から数え直すので、SPIRITの武蔵の言葉・返信と混ざらないよう分ける
+function tsOf(x) {
+  if (!x) return 0;
+  if (typeof x === 'string') return Date.parse(x) || 0;
+  if (typeof x.toDate === 'function') return x.toDate().getTime();
+  if (x.seconds != null) return x.seconds * 1000;
+  return Number(x) || 0;
+}
+// track の付いていない古い言葉は、同じ phase・day のSKILLの記録が言葉より前にあればSKILLのもの
+function musashiTrackOf(m) {
+  if (m?.track === 'skill' || m?.track === 'spirit') return m.track;
+  const sent = tsOf(m?.sentAt);
+  if (!sent) return 'spirit';
+  const ph = m.phase ?? 0;
+  return (dojoData?.entries || []).some(e => {
+    const at = tsOf(e.timestamp);
+    const isSkill = e.track === 'skill' || !!SKILL_INFO[e.spirit];
+    return isSkill && (e.phase ?? 0) === ph && e.day === m.day && at && at <= sent;
+  }) ? 'skill' : 'spirit';
+}
+function followUpKey(phase, day) { return dojoTrack === 'skill' ? `skill_${phase}_${day}` : `${phase}_${day}`; }
 function musashiMsgFor(phase, day) {
-  return (dojoData?.musashiMessages || []).filter(m => (m.phase ?? 0) === phase && m.day === day).slice(-1)[0] || null;
+  return (dojoData?.musashiMessages || [])
+    .filter(m => (m.phase ?? 0) === phase && m.day === day && musashiTrackOf(m) === dojoTrack)
+    .slice(-1)[0] || null;
 }
 function followUpFor(phase, day) {
-  return (dojoData?.musashiFollowUps || {})[`${phase}_${day}`] || null;
+  const fu = dojoData?.musashiFollowUps || {};
+  if (fu[followUpKey(phase, day)]) return fu[followUpKey(phase, day)];
+  if (dojoTrack !== 'skill') return null;
+  // SKILLの古い返信は SPIRIT と同じキーに入っている：武蔵の言葉より後のものならそれ
+  const legacy = fu[`${phase}_${day}`];
+  const msgAt = tsOf(musashiMsgFor(phase, day)?.sentAt);
+  return legacy && msgAt && tsOf(legacy.followUpSentAt) >= msgAt ? legacy : null;
 }
 // idp は同じ日を2か所に出しても入力欄のIDがぶつからないようにする接頭辞
 function catchBallHtml(phase, day, idp) {
@@ -1784,6 +1813,7 @@ function latestOpenMusashi() {
   const limit = Date.now() - 14 * 86400000;
   let best = null;
   for (const m of (dojoData?.musashiMessages || [])) {
+    if (musashiTrackOf(m) !== dojoTrack) continue;
     const phase = m.phase ?? 0;
     if (followUpFor(phase, m.day)?.followUpText) continue;
     const at = m.sentAt ? Date.parse(m.sentAt) : 0;
@@ -2601,12 +2631,12 @@ async function submitDojoFollowUp(day, phase = currentPhase, idp = 'r-') {
     const r = await fetch(DOJO_FOLLOW_UP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, phase, day, text })
+      body: JSON.stringify({ userId, phase, day, text, track: dojoTrack })
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || '送信失敗');
     if (!dojoData.musashiFollowUps) dojoData.musashiFollowUps = {};
-    dojoData.musashiFollowUps[`${phase}_${day}`] = {
+    dojoData.musashiFollowUps[followUpKey(phase, day)] = {
       followUpText: text,
       musashiFollowUp: data.musashiFollowUp || ''
     };
@@ -2897,7 +2927,7 @@ function toggleJournal() {
     const plan   = dojoTrack === 'skill' ? skillPlan : spiritPlan;
     const spirit = plan[ph] || (byPhase[ph][0]?.spirit);
     const sName  = dojoTrack === 'skill'
-      ? (SKILL_NAMES[spirit] || spirit || `Skill ${ph + 1}`)
+      ? (SKILL_INFO[spirit]?.name || spirit || `Skill ${ph + 1}`)
       : (SPIRIT_INFO[spirit]?.name || `Phase ${ph + 1}`);
     const entries = byPhase[ph].sort((a, b) => b.day - a.day);
 
