@@ -1,0 +1,4 @@
+# Vercel にデプロイしないファイル（サイトでは使っていないもの）
+.DS_Store
+**/.DS_Store
+docs/
